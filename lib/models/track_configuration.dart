@@ -8,6 +8,8 @@ class TrackConfiguration {
   final String? enginePosition;
   final String? aerofoils;
   final String? driveType;
+  final String? driverName;
+  final String? carNumber;
   final String? presetId;
   final Map<String, dynamic> extraSetup;
   final DateTime createdAt;
@@ -23,6 +25,8 @@ class TrackConfiguration {
     this.enginePosition,
     this.aerofoils,
     this.driveType,
+    this.driverName,
+    this.carNumber,
     this.presetId,
     this.extraSetup = const <String, dynamic>{},
   });
@@ -40,10 +44,22 @@ class TrackConfiguration {
       enginePosition: _stringOrNull(json['engine_position']),
       aerofoils: _aerofoilsLabel(json['aerofoils']),
       driveType: _stringOrNull(extraSetup['drive_type']),
+      driverName: _stringOrNull(json['driver_name']),
+      carNumber: _stringOrNull(json['car_number']),
       presetId: _stringOrNull(json['preset_id']),
       extraSetup: extraSetup,
       createdAt: DateTime.parse(json['created_at'] as String),
     );
+  }
+
+  /// The name to show for this car. When no name was typed, older saves
+  /// stored the track type ("Oval") as the name; that isn't a name, so it is
+  /// hidden here. The stored value is left as it is (the website reads it).
+  String? get displayName {
+    final n = circuitName?.trim();
+    if (n == null || n.isEmpty) return null;
+    const trackTypes = {'oval', 'circuit/road course', 'circuit'};
+    return trackTypes.contains(n.toLowerCase()) ? null : n;
   }
 
   static String? _stringOrNull(dynamic value) {

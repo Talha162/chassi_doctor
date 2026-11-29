@@ -1,3 +1,4 @@
+import 'package:motorsport/utils/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:motorsport/constants/app_colors.dart';
 import 'package:motorsport/constants/app_images.dart';
@@ -6,7 +7,9 @@ import 'package:motorsport/models/course.dart';
 import 'package:motorsport/models/course_progress_summary.dart';
 import 'package:motorsport/services/subscription_service.dart';
 import 'package:motorsport/view/screens/subscriptions/paywall_screen.dart';
+import 'package:motorsport/view/widget/modern_ui.dart';
 import 'package:motorsport/view/widget/my_button_widget.dart';
+import 'package:motorsport/view/widget/course_banner.dart';
 import 'package:motorsport/view/widget/my_text_widget.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -18,10 +21,10 @@ class MyCourses extends StatefulWidget {
   const MyCourses({super.key});
 
   @override
-  State<MyCourses> createState() => _MyCoursesState();
+  State<MyCourses> createState() => MyCoursesState();
 }
 
-class _MyCoursesState extends State<MyCourses> {
+class MyCoursesState extends State<MyCourses> {
   final _service = SupabaseService.instance;
 
   bool _isLoading = true;
@@ -36,10 +39,13 @@ class _MyCoursesState extends State<MyCourses> {
     _loadData();
   }
 
+  /// Reloads the list without showing the loading skeleton again.
+  Future<void> reload() => _loadData();
+
   Future<void> _loadData() async {
     try {
       setState(() {
-        _isLoading = true;
+        _isLoading = _courses.isEmpty;
         _error = null;
       });
 
@@ -80,7 +86,10 @@ class _MyCoursesState extends State<MyCourses> {
     final hasSubscription = SubscriptionService.instance.hasActiveSubscription;
 
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const SizedBox(
+        height: 320,
+        child: SkeletonCardList(count: 3, thumbSize: 84),
+      );
     }
 
     if (_error != null) {
@@ -93,7 +102,7 @@ class _MyCoursesState extends State<MyCourses> {
       return ListView(
         shrinkWrap: true,
         padding: AppSizes.DEFAULT,
-        physics: const BouncingScrollPhysics(),
+        physics: const NeverScrollableScrollPhysics(),
         children: [
           MyText(
             text: 'My Learning',
@@ -128,7 +137,7 @@ class _MyCoursesState extends State<MyCourses> {
       return ListView(
         shrinkWrap: true,
         padding: AppSizes.DEFAULT,
-        physics: const BouncingScrollPhysics(),
+        physics: const NeverScrollableScrollPhysics(),
         children: [
           MyText(
             text: 'My Learning',
@@ -136,7 +145,12 @@ class _MyCoursesState extends State<MyCourses> {
             paddingBottom: 12,
             weight: FontWeight.bold,
           ),
-          MyText(text: 'No published courses are available yet.', size: 14),
+          const EmptyState(
+            compact: true,
+            icon: Icons.school_outlined,
+            title: 'No courses yet',
+            message: 'New courses are on the way. Pull down to check again.',
+          ),
         ],
       );
     }
@@ -144,7 +158,7 @@ class _MyCoursesState extends State<MyCourses> {
     return ListView(
       shrinkWrap: true,
       padding: AppSizes.DEFAULT,
-      physics: const BouncingScrollPhysics(),
+      physics: const NeverScrollableScrollPhysics(),
       children: [
         MyText(
           text: 'My Learning',
@@ -155,43 +169,46 @@ class _MyCoursesState extends State<MyCourses> {
         ListView.builder(
           shrinkWrap: true,
           padding: AppSizes.ZERO,
-          physics: const BouncingScrollPhysics(),
+          physics: const NeverScrollableScrollPhysics(),
           itemCount: _courses.length,
-          itemBuilder: (context, index) {
-            final course = _courses[index];
-            final progress = _progress[course.id];
+          itemBuilder: (context, index) => FadeInUp(
+            delay: staggerDelay(index),
+            child: Builder(
+              builder: (context) {
+                final course = _courses[index];
+                final progress = _progress[course.id];
 
-            final percent = ((progress?.progressPercentage ?? 0) / 100).clamp(
-              0.0,
-              1.0,
-            );
-            final completedText =
-                '${(progress?.progressPercentage ?? 0).toStringAsFixed(0)}% completed';
+                final percent = ((progress?.progressPercentage ?? 0) / 100)
+                    .clamp(0.0, 1.0);
+                final completedText =
+                    '${(progress?.progressPercentage ?? 0).toStringAsFixed(0)}% completed';
 
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: index < _courses.length - 1 ? 12 : 0,
-              ),
-              child: _LearningHubTile(
-                title: course.title,
-                duration: _formatDuration(course.durationMinutes),
-                imageUrl: course.thumbnailUrl,
-                percent: percent.toDouble(),
-                completedText: completedText,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => CourseDetailScreen(
-                        course: course,
-                        initiallyEnrolled: true,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            );
-          },
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: index < _courses.length - 1 ? 12 : 0,
+                  ),
+                  child: _LearningHubTile(
+                    title: course.title,
+                    duration: _formatDuration(course.durationMinutes),
+                    imageUrl: course.thumbnailUrl,
+                    percent: percent.toDouble(),
+                    completedText: completedText,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => CourseDetailScreen(
+                            course: course,
+                            initiallyEnrolled: true,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                );
+              },
+            ),
+          ),
         ),
       ],
     );
@@ -239,22 +256,7 @@ class _LearningHubTile extends StatelessWidget {
         ),
         child: Row(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: imageUrl != null && imageUrl!.isNotEmpty
-                  ? Image.network(
-                      imageUrl!,
-                      height: 70,
-                      width: 70,
-                      fit: BoxFit.cover,
-                    )
-                  : Image.asset(
-                      Assets.imagesAdvanced,
-                      height: 70,
-                      width: 70,
-                      fit: BoxFit.cover,
-                    ),
-            ),
+            CourseBanner(url: imageUrl, width: 112),
             const SizedBox(width: 8),
             Expanded(
               child: Column(

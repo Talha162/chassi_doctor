@@ -1,10 +1,22 @@
+import 'package:motorsport/utils/app_error.dart';
+import 'package:motorsport/utils/app_snackbar.dart';
+import 'package:motorsport/view/widget/report_dialog.dart';
+import 'package:motorsport/utils/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:motorsport/constants/app_colors.dart';
 import 'package:motorsport/constants/app_images.dart';
 import 'package:motorsport/constants/app_sizes.dart';
 import 'package:motorsport/models/adjustment_recommendation.dart';
+import 'package:motorsport/controller/settings/saved_setup_history_controller.dart';
 import 'package:motorsport/models/chassis_issue_option.dart';
+import 'package:motorsport/models/chassis_session.dart';
+import 'package:motorsport/view/screens/bottom_nav_bar/bottom_nav_bar.dart';
+import 'package:motorsport/view/screens/home/save_session_sheet.dart';
+import 'package:motorsport/view/screens/setup_log/setup_log.dart';
+import 'package:motorsport/view/widget/app_dialog.dart';
+import 'package:motorsport/config/theme/theme_controller.dart';
+import 'package:motorsport/view/screens/geometry/setup_sheets.dart' show formatSetupDate;
 import 'package:motorsport/models/chassis_symptom.dart';
 import 'package:motorsport/models/track_configuration.dart';
 import 'package:motorsport/services/supabase/supabase_client_service.dart';
@@ -36,6 +48,28 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
   Set<String> _selectedIssueIds = {};
   TrackConfiguration? _trackConfiguration;
   List<AdjustmentRecommendation> _recommendations = [];
+  List<ChassisIssueOption> _lastIssues = [];
+  ChassisSession? _savedSession;
+
+  /// Tips kept in the Setup Log this time (by index).
+  final Set<int> _kept = {};
+  int? _keeping;
+
+  Future<void> _keepTip(int index) async {
+    if (_keeping != null || _kept.contains(index)) return;
+    final rec = _recommendations[index];
+    if (rec.stage == null) return;
+    setState(() => _keeping = index);
+    final ok = await keepTipInSetupLog(
+      context,
+      () => rec.toSetupLogAdvice(DateTime.now()),
+    );
+    if (!mounted) return;
+    setState(() {
+      _keeping = null;
+      if (ok) _kept.add(index);
+    });
+  }
   static const Set<String> _stageIssues = {
     'corner entry',
     'mid corner',
@@ -108,151 +142,24 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
   }
 
   Future<void> _showAddIssueDialog() async {
-    final titleController = TextEditingController();
-    final descriptionController = TextEditingController();
-    bool isSaving = false;
-
-    await showDialog(
+    final sent = await showReportDialog(
       context: context,
-      builder: (context) {
-        return StatefulBuilder(
-          builder: (context, setDialogState) {
-            InputDecoration dialogInputDecoration({required String labelText}) {
-              return InputDecoration(
-                labelText: labelText,
-                labelStyle: TextStyle(color: kSecondaryColor),
-                counterStyle: TextStyle(color: kTertiaryColor),
-                filled: true,
-                fillColor: const Color(0xff16295C),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: kBorderColor2),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: kSecondaryColor, width: 1.5),
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: kBorderColor2),
-                ),
-              );
-            }
-
-            return AlertDialog(
-              backgroundColor: kQuaternaryColor,
-              title: Text(
-                'Report a New Issue for ${widget.symptom.title}',
-                style: TextStyle(
-                  color: kWhiteColor,
-                  fontSize: 18,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextField(
-                      controller: titleController,
-                      style: TextStyle(color: kWhiteColor),
-                      cursorColor: kWhiteColor,
-                      decoration: dialogInputDecoration(
-                        labelText: 'Issue title',
-                      ),
-                      maxLength: 60,
-                    ),
-                    const SizedBox(height: 8),
-                    TextField(
-                      controller: descriptionController,
-                      style: TextStyle(color: kWhiteColor),
-                      cursorColor: kWhiteColor,
-                      decoration: dialogInputDecoration(
-                        labelText: 'Describe what you are experiencing',
-                      ),
-                      maxLines: 3,
-                      maxLength: 200,
-                    ),
-                  ],
-                ),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: isSaving ? null : () => Navigator.pop(context),
-                  child: Text(
-                    'Cancel',
-                    style: TextStyle(color: kSecondaryColor),
-                  ),
-                ),
-                ElevatedButton(
-                  onPressed: isSaving
-                      ? null
-                      : () async {
-                          final title = titleController.text.trim();
-                          final description = descriptionController.text.trim();
-                          if (title.isEmpty || description.isEmpty) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(
-                                content: Text('Please fill in all fields.'),
-                              ),
-                            );
-                            return;
-                          }
-
-                          setDialogState(() => isSaving = true);
-                          try {
-                            await _supabaseService.createIssueReport(
-                              symptomId: widget.symptom.id,
-                              title: title,
-                              description: description,
-                            );
-                            if (mounted) {
-                              Navigator.pop(context);
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'Thanks — your issue has been submitted for review.',
-                                  ),
-                                ),
-                              );
-                            }
-                          } catch (e) {
-                            if (mounted) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Failed to submit report: ${e.toString()}',
-                                  ),
-                                ),
-                              );
-                            }
-                          } finally {
-                            if (mounted) {
-                              setDialogState(() => isSaving = false);
-                            }
-                          }
-                        },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: kSecondaryColor,
-                    foregroundColor: kPrimaryColor,
-                  ),
-                  child: isSaving
-                      ? SizedBox(
-                          height: 16,
-                          width: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: kPrimaryColor,
-                          ),
-                        )
-                      : const Text('Submit'),
-                ),
-              ],
-            );
-          },
-        );
-      },
+      heading: 'Report a New Issue for ${widget.symptom.title}',
+      titleLabel: 'Issue',
+      titleHint: 'e.g. Only on the brakes into the hairpin',
+      descriptionHint: 'Describe what you are experiencing',
+      onSubmit: (title, description) => _supabaseService.createIssueReport(
+        symptomId: widget.symptom.id,
+        title: title,
+        description: description,
+      ),
     );
+    if (sent == true) {
+      showSuccessSnackbar(
+        "Thanks! We'll review your issue and add it to the app.",
+        title: 'Report sent',
+      );
+    }
   }
 
   void _toggleIssue(String issueId) {
@@ -276,6 +183,15 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
       return _stageIssues.contains(normalized);
     }).toList();
 
+    // Show stages in the order a driver goes through a corner:
+    // Entry → Mid → Exit (the DB returns them newest-first).
+    const stageOrder = ['corner entry', 'mid corner', 'corner exit'];
+    filtered.sort(
+      (a, b) => stageOrder
+          .indexOf(a.title.trim().toLowerCase())
+          .compareTo(stageOrder.indexOf(b.title.trim().toLowerCase())),
+    );
+
     return filtered;
   }
 
@@ -286,8 +202,9 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
         .toSet();
 
     if (selectedIssueIds.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Select at least one issue.')),
+      showInfoSnackbar(
+        'Select where in the corner you feel it: entry, mid or exit.',
+        title: 'Pick at least one',
       );
       return;
     }
@@ -320,21 +237,56 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
         '═══════════════════════════════════════════════════════════\n',
       );
 
-      final candidates = await _supabaseService.getCombinationAdvice(
-        symptomTitle: widget.symptom.title,
-        issueTitles: selectedIssues.map((i) => i.title).toList(),
-        trackConfiguration: _trackConfiguration,
-      );
+      // Understeer / oversteer by corner stage: the shared get_setup_advice
+      // lookup (same tips, ranks and area tags as the website's Setup Log).
+      const stageOf = {
+        'corner entry': 'entry',
+        'mid corner': 'mid',
+        'corner exit': 'exit',
+      };
+      final stages = [
+        for (final s in const ['entry', 'mid', 'exit'])
+          if (selectedIssues.any(
+            (i) => stageOf[i.title.trim().toLowerCase()] == s,
+          ))
+            s,
+      ];
+      final config = _trackConfiguration;
+      final candidates = (stages.isNotEmpty && config != null)
+          ? await _supabaseService.getSetupAdvice(
+              config: config,
+              stages: stages,
+              symptom: widget.symptom.title,
+            )
+          : await _supabaseService.getCombinationAdvice(
+              symptomTitle: widget.symptom.title,
+              issueTitles: selectedIssues.map((i) => i.title).toList(),
+              trackConfiguration: _trackConfiguration,
+            );
 
       if (!mounted) return;
 
       if (candidates.isEmpty) {
         debugPrint('[SETUP] ❌ No advice found in chassis_combination_advice.');
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('No advice available for this configuration yet.'),
-          ),
-        );
+        final engine = (_trackConfiguration?.enginePosition ?? '')
+            .trim()
+            .toLowerCase();
+        if (_trackConfiguration == null) {
+          showInfoSnackbar(
+            'Set up your car and track first so we can match advice to it.',
+            title: 'Car setup needed',
+          );
+        } else if (engine == 'rear') {
+          showInfoSnackbar(
+            "We don't have advice for rear-engine cars yet. It's coming soon.",
+            title: 'No advice yet',
+          );
+        } else {
+          showInfoSnackbar(
+            "We don't have advice for this exact car and track combination yet.",
+            title: 'No advice yet',
+          );
+        }
         setState(() => _isRequesting = false);
         return;
       }
@@ -360,14 +312,18 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
       );
 
       // Step C: Update UI and save session
+      // Nothing is saved yet: the driver chooses "Save to session" below.
       setState(() {
         _recommendations = finalRecommendations;
+        _kept.clear();
+        _lastIssues = selectedIssues;
+        _savedSession = null;
       });
-      await _saveSession(selectedIssues, finalRecommendations);
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Failed to get recommendations: $e')),
+        showErrorSnackbar(
+          friendlyError(e),
+          title: "Couldn't load recommendations",
         );
       }
     } finally {
@@ -377,136 +333,169 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
     }
   }
 
-  Future<void> _saveSession(
-    List<ChassisIssueOption> selectedIssues,
-    List<AdjustmentRecommendation> recommendations,
-  ) async {
+  /// Builds the session snapshot from what's on screen and saves it with the
+  /// name, track, date and notes from the "Save to session" sheet.
+  Future<ChassisSession> _createSession(SessionDetails details) async {
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null) {
-      debugPrint('[SETUP] ⚠️ Cannot save history: user not authenticated');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please log in to save history.')),
+      throw const AuthException('Your session has expired. Please log in again.');
+    }
+
+    final trackConfig = _trackConfiguration ??
+        await _supabaseService.getLatestTrackConfigurationForUser(userId);
+    final prefs = await SharedPreferences.getInstance();
+    String? orSaved(String? value, String key) {
+      if (value != null && value.trim().isNotEmpty) return value;
+      final saved = prefs.getString(key)?.trim();
+      return (saved == null || saved.isEmpty) ? value : saved;
+    }
+
+    final trackSnapshot = <String, dynamic>{
+      'track_type': trackConfig?.trackType,
+      'circuit_name': details.trackName.isNotEmpty
+          ? details.trackName
+          : orSaved(trackConfig?.circuitName, _trackCircuitNameKey),
+      'surface_type': trackConfig?.surfaceType,
+      'weather_condition': trackConfig?.weatherCondition,
+      'engine_position': orSaved(trackConfig?.enginePosition, _enginePositionKey),
+      'aerofoils': orSaved(trackConfig?.aerofoils, _aerofoilsKey),
+      'drive_type': orSaved(trackConfig?.driveType, _driveTypeKey),
+    };
+
+    final symptomSnapshot = {
+      'id': widget.symptom.id,
+      'title': widget.symptom.title,
+      'description': widget.symptom.description,
+    };
+
+    final issuesSnapshot = _lastIssues
+        .map(
+          (issue) => {
+            'id': issue.id,
+            'title': issue.title,
+            'description': issue.description,
+          },
+        )
+        .toList();
+
+    final recommendationsSnapshot = _recommendations
+        .map(
+          (rec) => {
+            'title': rec.title,
+            'details': rec.details,
+            'category': rec.category,
+            'id': rec.id,
+            'priority_order': rec.priorityOrder,
+          },
+        )
+        .toList();
+
+    final session = await _supabaseService.createChassisSession(
+      userId: userId,
+      trackSnapshot: trackSnapshot,
+      symptomSnapshot: symptomSnapshot,
+      issuesSnapshot: issuesSnapshot,
+      recommendations: recommendationsSnapshot,
+      sessionName: details.name,
+      eventDate: details.eventDate,
+    );
+
+    if (details.notes.isNotEmpty) {
+      try {
+        await _supabaseService.upsertHistoryNote(
+          userId: userId,
+          sourceType: 'session',
+          sourceId: session.id,
+          note: details.notes,
         );
+      } catch (e) {
+        // The session itself is saved; the note can be added from History.
+        debugPrint('[SETUP] Note not saved: $e');
       }
+    }
+    debugPrint('[SETUP] Session saved: ${session.id} (${details.name})');
+    return session;
+  }
+
+  Future<void> _openSaveSheet() async {
+    if (_recommendations.isEmpty || _savedSession != null) return;
+    if (Supabase.instance.client.auth.currentUser == null) {
+      showInfoSnackbar('Log in to save this session to your history.');
       return;
     }
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    // Only prefill a real track name, not the track type ("Circuit/Road Course").
+    final trackType = _trackConfiguration?.trackType?.trim().toLowerCase();
+    String? usable(String? v) {
+      final t = v?.trim();
+      if (t == null || t.isEmpty || t.toLowerCase() == trackType) return null;
+      return t;
+    }
+    final initialTrack = usable(_trackConfiguration?.circuitName) ??
+        usable(prefs.getString(_trackCircuitNameKey));
+    const stageOrder = ['corner entry', 'mid corner', 'corner exit'];
+    int rank(ChassisIssueOption i) {
+      final r = stageOrder.indexOf(i.title.trim().toLowerCase());
+      return r < 0 ? stageOrder.length : r;
+    }
+    final stages = ([..._lastIssues]..sort((a, b) => rank(a).compareTo(rank(b))))
+        .map((i) => i.title)
+        .join(', ');
+    final count = _recommendations.length;
+    final summary = [
+      widget.symptom.title,
+      if (stages.isNotEmpty) stages,
+      '$count adjustment${count == 1 ? '' : 's'}',
+    ].join(' · ');
 
-    try {
-      debugPrint('[SETUP] 📋 Starting session save for user: $userId');
-      var trackConfig = _trackConfiguration;
-      if (trackConfig == null) {
-        debugPrint(
-          '[SETUP] 🔍 Fetching latest track configuration from Supabase...',
-        );
-        trackConfig = await _supabaseService.getLatestTrackConfigurationForUser(
-          userId,
-        );
-        debugPrint(
-          '[SETUP] ✅ Fetched track config: ${trackConfig?.trackType ?? 'N/A'}',
-        );
-      } else {
-        debugPrint(
-          '[SETUP] ✅ Using current track config: ${trackConfig.trackType}',
-        );
-      }
+    final saved = await showSaveSessionSheet(
+      context,
+      initialTrack: initialTrack,
+      summary: summary,
+      onSave: _createSession,
+    );
+    if (saved == null || !mounted) return;
+    setState(() => _savedSession = saved);
+    if (Get.isRegistered<SavedSetupHistoryController>()) {
+      Get.find<SavedSetupHistoryController>().fetchSavedSetups();
+    }
+    showSuccessSnackbar(
+      'Find it any time in the History tab.',
+      title: 'Saved “${saved.sessionName ?? 'session'}”',
+    );
+  }
 
-      final trackSnapshot = {
-        'track_type': trackConfig?.trackType,
-        'circuit_name': trackConfig?.circuitName,
-        'surface_type': trackConfig?.surfaceType,
-        'weather_condition': trackConfig?.weatherCondition,
-        'engine_position': trackConfig?.enginePosition,
-        'aerofoils': trackConfig?.aerofoils,
-        'drive_type': trackConfig?.driveType,
-      };
-      final prefs = await SharedPreferences.getInstance();
-      final savedCircuitName = prefs.getString(_trackCircuitNameKey)?.trim();
-      final savedEnginePosition = prefs.getString(_enginePositionKey)?.trim();
-      final savedAerofoils = prefs.getString(_aerofoilsKey)?.trim();
-      final savedDriveType = prefs.getString(_driveTypeKey)?.trim();
+  bool get _hasUnsavedResults =>
+      _recommendations.isNotEmpty && _savedSession == null;
 
-      if ((trackSnapshot['circuit_name'] == null ||
-              trackSnapshot['circuit_name'].toString().isEmpty) &&
-          savedCircuitName != null &&
-          savedCircuitName.isNotEmpty) {
-        trackSnapshot['circuit_name'] = savedCircuitName;
-      }
-      if ((trackSnapshot['engine_position'] == null ||
-              trackSnapshot['engine_position'].toString().isEmpty) &&
-          savedEnginePosition != null &&
-          savedEnginePosition.isNotEmpty) {
-        trackSnapshot['engine_position'] = savedEnginePosition;
-      }
-      if ((trackSnapshot['aerofoils'] == null ||
-              trackSnapshot['aerofoils'].toString().isEmpty) &&
-          savedAerofoils != null &&
-          savedAerofoils.isNotEmpty) {
-        trackSnapshot['aerofoils'] = savedAerofoils;
-      }
-      if ((trackSnapshot['drive_type'] == null ||
-              trackSnapshot['drive_type'].toString().isEmpty) &&
-          savedDriveType != null &&
-          savedDriveType.isNotEmpty) {
-        trackSnapshot['drive_type'] = savedDriveType;
-      }
-
-      final symptomSnapshot = {
-        'id': widget.symptom.id,
-        'title': widget.symptom.title,
-        'description': widget.symptom.description,
-      };
-
-      final issuesSnapshot = selectedIssues
-          .map(
-            (issue) => {
-              'id': issue.id,
-              'title': issue.title,
-              'description': issue.description,
-            },
-          )
-          .toList();
-
-      final recommendationsSnapshot = recommendations
-          .map(
-            (rec) => {
-              'title': rec.title,
-              'details': rec.details,
-              'category': rec.category,
-              'id': rec.id,
-              'priority_order': rec.priorityOrder,
-            },
-          )
-          .toList();
-
-      debugPrint('[SETUP] 📊 Session data:');
-      debugPrint('[SETUP]   - Track: ${trackSnapshot['track_type']}');
-      debugPrint('[SETUP]   - Symptom: ${symptomSnapshot['title']}');
-      debugPrint('[SETUP]   - Issues: ${issuesSnapshot.length}');
-      debugPrint(
-        '[SETUP]   - Recommendations: ${recommendationsSnapshot.length}',
-      );
-
-      final savedSession = await _supabaseService.createChassisSession(
-        userId: userId,
-        trackSnapshot: trackSnapshot,
-        symptomSnapshot: symptomSnapshot,
-        issuesSnapshot: issuesSnapshot,
-        recommendations: recommendationsSnapshot,
-      );
-
-      debugPrint('[SETUP] ✨ Session saved successfully to chassis_sessions');
-      debugPrint('[SETUP] 🔑 New session ID: ${savedSession.id}');
-      debugPrint('[SETUP] ⏰ Created at: ${savedSession.createdAt}');
-    } catch (e) {
-      debugPrint('[SETUP] ❌ Error saving session: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text('Failed to save history: $e')));
-      }
+  Future<void> _confirmLeave() async {
+    var leave = false;
+    var save = false;
+    await showAppDialog(
+      title: 'Save this session?',
+      message:
+          "These recommendations aren't saved yet. Save them to History so "
+          'you can look back at what you changed.',
+      icon: Icons.bookmark_add_outlined,
+      primaryLabel: 'Save to session',
+      onPrimary: () => save = true,
+      secondaryLabel: 'Leave without saving',
+      onSecondary: () => leave = true,
+      barrierDismissible: true,
+    );
+    if (!mounted) return;
+    if (leave) {
+      setState(() => _recommendations = []);
+      Navigator.of(context).pop();
+    } else if (save) {
+      _openSaveSheet();
     }
   }
+
+  void _goToHistory() => Get.offAll(() => const BottomNavBar(initialIndex: 2));
+
+  void _goHome() => Get.offAll(() => const BottomNavBar());
 
   String _issueImageForTitle(String title) {
     switch (title.toLowerCase()) {
@@ -577,7 +566,12 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
         .where((id) => visibleIssueIds.contains(id))
         .length;
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_hasUnsavedResults,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _confirmLeave();
+      },
+      child: Scaffold(
       appBar: simpleAppBar(title: 'Chassis Doctor'),
       body: ListView(
         shrinkWrap: true,
@@ -646,46 +640,53 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
                     mainAxisExtent: 130,
                   ),
                   itemCount: _visibleIssues.length,
-                  itemBuilder: (context, index) {
-                    final issue = _visibleIssues[index];
-                    final isSelected = _selectedIssueIds.contains(issue.id);
-                    return GestureDetector(
-                      onTap: () => _toggleIssue(issue.id),
-                      child: Container(
-                        width: Get.width,
-                        padding: EdgeInsets.all(10),
-                        decoration: BoxDecoration(
-                          border: Border.all(
-                            color: isSelected ? kSecondaryColor : kBorderColor2,
-                            width: isSelected ? 2 : 1,
-                          ),
-                          color: kQuaternaryColor,
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            SizedBox(
-                              height: 60,
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [_issueVisual(issue)],
+                  itemBuilder: (context, index) => FadeInUp(
+                    delay: staggerDelay(index),
+                    child: Builder(
+                      builder: (context) {
+                        final issue = _visibleIssues[index];
+                        final isSelected = _selectedIssueIds.contains(issue.id);
+                        return GestureDetector(
+                          onTap: () => _toggleIssue(issue.id),
+                          child: Container(
+                            width: Get.width,
+                            padding: EdgeInsets.all(10),
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: isSelected
+                                    ? kSecondaryColor
+                                    : kBorderColor2,
+                                width: isSelected ? 2 : 1,
                               ),
+                              color: kQuaternaryColor,
+                              borderRadius: BorderRadius.circular(10),
                             ),
-                            MyText(
-                              paddingTop: 10,
-                              text: issue.title,
-                              size: 14,
-                              weight: FontWeight.w600,
-                              maxLines: 1,
-                              textOverflow: TextOverflow.ellipsis,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                SizedBox(
+                                  height: 60,
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [_issueVisual(issue)],
+                                  ),
+                                ),
+                                MyText(
+                                  paddingTop: 10,
+                                  text: issue.title,
+                                  size: 14,
+                                  weight: FontWeight.w600,
+                                  maxLines: 1,
+                                  textOverflow: TextOverflow.ellipsis,
+                                ),
+                              ],
                             ),
-                          ],
-                        ),
-                      ),
-                    );
-                  },
+                          ),
+                        );
+                      },
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -742,24 +743,249 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
               padding: AppSizes.ZERO,
               physics: BouncingScrollPhysics(),
               itemCount: _recommendations.length,
-              itemBuilder: (context, index) {
-                final recommendation = _recommendations[index];
-                return Padding(
-                  padding: EdgeInsets.only(
-                    bottom: index < _recommendations.length - 1 ? 10 : 0,
-                  ),
-                  child: _AdjustmentTile(
-                    title: recommendation.title,
-                    subtitle: recommendation.details,
-                    trailing:
-                        (recommendation.category == null ||
-                            recommendation.category!.trim().isEmpty)
-                        ? null
-                        : '${recommendation.category!.trim()} Setup',
-                  ),
-                );
-              },
+              itemBuilder: (context, index) => FadeInUp(
+                delay: staggerDelay(index),
+                child: Builder(
+                  builder: (context) {
+                    final recommendation = _recommendations[index];
+                    return Padding(
+                      padding: EdgeInsets.only(
+                        bottom: index < _recommendations.length - 1 ? 10 : 0,
+                      ),
+                      child: _AdjustmentTile(
+                        title: recommendation.title,
+                        subtitle: recommendation.details,
+                        area: recommendation.areaLabel,
+                        kept: _kept.contains(index),
+                        keeping: _keeping == index,
+                        onKeep: recommendation.stage == null
+                            ? null
+                            : () => _keepTip(index),
+                        trailing:
+                            (recommendation.category == null ||
+                                recommendation.category!.trim().isEmpty)
+                            ? null
+                            : '${recommendation.category!.trim()} Setup',
+                      ),
+                    );
+                  },
+                ),
+              ),
             ),
+          if (_recommendations.isNotEmpty) ...[
+            const SizedBox(height: 18),
+            FadeInUp(
+              delay: staggerDelay(_recommendations.length),
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 320),
+                switchInCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation,
+                  child: ScaleTransition(
+                    scale: Tween(begin: 0.97, end: 1.0).animate(animation),
+                    child: child,
+                  ),
+                ),
+                child: _savedSession == null
+                    ? _SaveSessionPanel(
+                        key: const ValueKey('save'),
+                        onSave: _openSaveSheet,
+                      )
+                    : _SavedSessionPanel(
+                        key: ValueKey(_savedSession!.id),
+                        session: _savedSession!,
+                        onViewHistory: _goToHistory,
+                        onDone: _goHome,
+                      ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+        ],
+      ),
+    ),
+    );
+  }
+}
+
+/// Shown under the recommendations until they're saved.
+class _SaveSessionPanel extends StatelessWidget {
+  const _SaveSessionPanel({super.key, required this.onSave});
+
+  final VoidCallback onSave;
+
+  @override
+  Widget build(BuildContext context) {
+    final gold = kSecondaryColor;
+    final isDark = ThemeController.instance.isDarkMode;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: gold.withValues(alpha: 0.45)),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [gold.withValues(alpha: 0.14), gold.withValues(alpha: 0.04)],
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.bookmark_add_rounded, color: gold, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: MyText(
+                  text: 'Keep a record of this',
+                  size: 15,
+                  weight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          MyText(
+            paddingTop: 6,
+            paddingBottom: 14,
+            text:
+                'Save these recommendations with the session name, track, date '
+                'and your notes. They go into History.',
+            size: 12.5,
+            color: kTertiaryColor.withValues(alpha: 0.8),
+          ),
+          PressScale(
+            child: ElevatedButton.icon(
+              onPressed: onSave,
+              icon: const Icon(Icons.save_alt_rounded, size: 20),
+              label: const Text(
+                'Save to session',
+                style: TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700),
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: gold,
+                foregroundColor: isDark ? Colors.black : kPrimaryColor,
+                elevation: 0,
+                minimumSize: const Size(double.infinity, 50),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(25),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Replaces the save panel once saved, with somewhere to go next.
+class _SavedSessionPanel extends StatelessWidget {
+  const _SavedSessionPanel({
+    super.key,
+    required this.session,
+    required this.onViewHistory,
+    required this.onDone,
+  });
+
+  final ChassisSession session;
+  final VoidCallback onViewHistory;
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    final gold = kSecondaryColor;
+    const green = Color(0xff3DD68C);
+    final isDark = ThemeController.instance.isDarkMode;
+    final track = session.trackSnapshot['circuit_name']?.toString().trim();
+    final subtitle = [
+      if (track != null && track.isNotEmpty) track,
+      if (session.eventDate != null) formatSetupDate(session.eventDate!),
+    ].join(' · ');
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: kQuaternaryColor,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: green.withValues(alpha: 0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const PopIn(
+                child: Icon(Icons.check_circle_rounded, color: green, size: 26),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    MyText(
+                      text: 'Saved “${session.sessionName ?? 'Session'}”',
+                      size: 15,
+                      weight: FontWeight.bold,
+                      maxLines: 1,
+                      textOverflow: TextOverflow.ellipsis,
+                    ),
+                    if (subtitle.isNotEmpty)
+                      MyText(
+                        paddingTop: 2,
+                        text: subtitle,
+                        size: 12.5,
+                        color: kTertiaryColor.withValues(alpha: 0.75),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: PressScale(
+                  child: OutlinedButton(
+                    onPressed: onDone,
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: gold,
+                      side: BorderSide(color: gold.withValues(alpha: 0.8)),
+                      minimumSize: const Size(0, 46),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(23),
+                      ),
+                    ),
+                    child: const Text(
+                      'Back to Home',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: PressScale(
+                  child: ElevatedButton(
+                    onPressed: onViewHistory,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: gold,
+                      foregroundColor: isDark ? Colors.black : kPrimaryColor,
+                      elevation: 0,
+                      minimumSize: const Size(0, 46),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(23),
+                      ),
+                    ),
+                    child: const Text(
+                      'View in History',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -770,21 +996,30 @@ class _AdjustmentTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final String? trailing;
+  final String? area;
+  final bool kept;
+  final bool keeping;
+  final VoidCallback? onKeep;
 
   const _AdjustmentTile({
-    Key? key,
     required this.title,
     required this.subtitle,
     required this.trailing,
-  }) : super(key: key);
+    this.area,
+    this.kept = false,
+    this.keeping = false,
+    this.onKeep,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final gold = kSecondaryColor;
+    const green = Color(0xff3DD68C);
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: kQuaternaryColor,
-        border: Border.all(color: kBorderColor2),
+        border: Border.all(color: kept ? green.withValues(alpha: 0.6) : kBorderColor2),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -813,6 +1048,54 @@ class _AdjustmentTile extends StatelessWidget {
             ],
           ),
           MyText(paddingTop: 8, text: subtitle, size: 14),
+          if (area != null || onKeep != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                if (area != null)
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: gold.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(50),
+                      ),
+                      child: MyText(
+                        text: area!,
+                        size: 11,
+                        color: gold,
+                        maxLines: 1,
+                        textOverflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                if (onKeep != null)
+                  TextButton.icon(
+                    onPressed: (kept || keeping) ? null : onKeep,
+                    style: TextButton.styleFrom(
+                      foregroundColor: gold,
+                      disabledForegroundColor: kept ? green : gold.withValues(alpha: 0.5),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: keeping
+                        ? SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: gold),
+                          )
+                        : Icon(
+                            kept ? Icons.check_circle_rounded : Icons.flag_outlined,
+                            size: 18,
+                          ),
+                    label: Text(
+                      kept ? 'In your Setup Log' : 'Try this',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

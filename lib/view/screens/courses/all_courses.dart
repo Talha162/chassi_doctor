@@ -1,3 +1,4 @@
+import 'package:motorsport/utils/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:motorsport/constants/app_colors.dart';
 import 'package:motorsport/constants/app_images.dart';
@@ -7,6 +8,8 @@ import 'package:motorsport/models/course_progress_summary.dart';
 import 'package:motorsport/models/course_rating_summary.dart';
 import 'package:motorsport/services/subscription_service.dart';
 import 'package:motorsport/view/screens/courses/course_detail_screen.dart';
+import 'package:motorsport/view/widget/course_banner.dart';
+import 'package:motorsport/view/widget/modern_ui.dart';
 import 'package:motorsport/view/widget/my_button_widget.dart';
 import 'package:motorsport/view/widget/my_text_widget.dart';
 import 'package:percent_indicator/linear_percent_indicator.dart';
@@ -18,10 +21,10 @@ class AllCourses extends StatefulWidget {
   const AllCourses({super.key});
 
   @override
-  State<AllCourses> createState() => _AllCoursesState();
+  State<AllCourses> createState() => AllCoursesState();
 }
 
-class _AllCoursesState extends State<AllCourses> {
+class AllCoursesState extends State<AllCourses> {
   final _service = SupabaseService.instance;
 
   final List<String> _filters = [
@@ -45,11 +48,15 @@ class _AllCoursesState extends State<AllCourses> {
     _loadData();
   }
 
+  /// Reloads the list without showing the loading skeleton again.
+  Future<void> reload() => _loadData();
+
   Future<void> _loadData() async {
     try {
       if (!mounted) return;
       setState(() {
-        _isLoading = true;
+        // Skeletons only on the first load; refreshes keep the list visible.
+        _isLoading = _courses.isEmpty;
         _error = null;
       });
 
@@ -110,7 +117,10 @@ class _AllCoursesState extends State<AllCourses> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return const Center(child: CircularProgressIndicator());
+      return const SizedBox(
+        height: 420,
+        child: SkeletonCardList(count: 4, thumbSize: 84),
+      );
     }
 
     if (_error != null) {
@@ -124,7 +134,7 @@ class _AllCoursesState extends State<AllCourses> {
     return ListView(
       shrinkWrap: true,
       padding: AppSizes.VERTICAL,
-      physics: const BouncingScrollPhysics(),
+      physics: const NeverScrollableScrollPhysics(),
       children: [
         MyText(
           paddingLeft: 20,
@@ -142,74 +152,93 @@ class _AllCoursesState extends State<AllCourses> {
             itemCount: _filters.length,
             physics: const BouncingScrollPhysics(),
             padding: AppSizes.HORIZONTAL,
-            itemBuilder: (context, index) {
-              final isSelected = _selectedFilterIndex == index;
-              return GestureDetector(
-                onTap: () {
-                  setState(() {
-                    _selectedFilterIndex = index;
-                  });
-                },
-                child: Container(
-                  height: 30,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  decoration: BoxDecoration(
-                    color: isSelected ? kSecondaryColor : kQuaternaryColor,
-                    borderRadius: BorderRadius.circular(50),
-                  ),
-                  child: Center(
-                    child: MyText(
-                      text: _filters[index],
-                      size: 13,
-                      color: isSelected ? kPrimaryColor : kTertiaryColor,
-                      weight: FontWeight.w500,
+            itemBuilder: (context, index) => FadeInUp(
+              delay: staggerDelay(index),
+              child: Builder(
+                builder: (context) {
+                  final isSelected = _selectedFilterIndex == index;
+                  return GestureDetector(
+                    onTap: () {
+                      AppHaptics.tap();
+                      setState(() {
+                        _selectedFilterIndex = index;
+                      });
+                    },
+                    child: Container(
+                      height: 30,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      decoration: BoxDecoration(
+                        color: isSelected ? kSecondaryColor : kQuaternaryColor,
+                        borderRadius: BorderRadius.circular(50),
+                      ),
+                      child: Center(
+                        child: MyText(
+                          text: _filters[index],
+                          size: 13,
+                          color: isSelected ? kPrimaryColor : kTertiaryColor,
+                          weight: FontWeight.w500,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              );
-            },
+                  );
+                },
+              ),
+            ),
           ),
         ),
         const SizedBox(height: 16),
         if (visibleCourses.isEmpty)
-          Padding(
-            padding: AppSizes.HORIZONTAL,
-            child: MyText(text: 'No courses found.', size: 14),
+          EmptyState(
+            compact: true,
+            icon: Icons.school_outlined,
+            title: _courses.isEmpty
+                ? 'No courses yet'
+                : 'Nothing in ${_filters[_selectedFilterIndex]}',
+            message: _courses.isEmpty
+                ? 'New courses are on the way. Pull down to check again.'
+                : 'Try another topic, or see every course.',
+            actionText: _courses.isEmpty ? null : 'Show all courses',
+            onAction: _courses.isEmpty
+                ? null
+                : () => setState(() => _selectedFilterIndex = 0),
           )
         else
           ListView.builder(
             shrinkWrap: true,
             padding: AppSizes.HORIZONTAL,
-            physics: const BouncingScrollPhysics(),
+            physics: const NeverScrollableScrollPhysics(),
             itemCount: visibleCourses.length,
-            itemBuilder: (context, index) {
-              final course = visibleCourses[index];
-              final rating = _ratings[course.id];
-              final progress = _progress[course.id];
+            itemBuilder: (context, index) => FadeInUp(
+              delay: staggerDelay(index),
+              child: Builder(
+                builder: (context) {
+                  final course = visibleCourses[index];
+                  final rating = _ratings[course.id];
+                  final progress = _progress[course.id];
 
-              final percent = ((progress?.progressPercentage ?? 0) / 100).clamp(
-                0.0,
-                1.0,
-              );
-              final completedText =
-                  '${(progress?.progressPercentage ?? 0).toStringAsFixed(0)}% completed';
+                  final percent = ((progress?.progressPercentage ?? 0) / 100)
+                      .clamp(0.0, 1.0);
+                  final completedText =
+                      '${(progress?.progressPercentage ?? 0).toStringAsFixed(0)}% completed';
 
-              return Padding(
-                padding: EdgeInsets.only(
-                  bottom: index < visibleCourses.length - 1 ? 12 : 0,
-                ),
-                child: _LearningHubTile(
-                  title: course.title,
-                  duration: _formatDuration(course.durationMinutes),
-                  imageUrl: course.thumbnailUrl,
-                  percent: percent.toDouble(),
-                  completedText: completedText,
-                  rating: rating?.avgRating,
-                  totalReviews: rating?.totalReviews,
-                  onTapPrimary: () => _openCourseDetail(course),
-                ),
-              );
-            },
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      bottom: index < visibleCourses.length - 1 ? 12 : 0,
+                    ),
+                    child: _LearningHubTile(
+                      title: course.title,
+                      duration: _formatDuration(course.durationMinutes),
+                      imageUrl: course.thumbnailUrl,
+                      percent: percent.toDouble(),
+                      completedText: completedText,
+                      rating: rating?.avgRating,
+                      totalReviews: rating?.totalReviews,
+                      onTapPrimary: () => _openCourseDetail(course),
+                    ),
+                  );
+                },
+              ),
+            ),
           ),
       ],
     );
@@ -261,16 +290,7 @@ class _LearningHubTile extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(8),
-            child: imageUrl != null && imageUrl!.isNotEmpty
-                ? Image.network(imageUrl!, height: 120, fit: BoxFit.cover)
-                : Image.asset(
-                    Assets.imagesAdvanced,
-                    height: 120,
-                    fit: BoxFit.cover,
-                  ),
-          ),
+          CourseBanner(url: imageUrl),
           MyText(
             paddingTop: 6,
             text: title,
