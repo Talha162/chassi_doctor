@@ -15,10 +15,11 @@ import 'package:motorsport/view/screens/home/identify_issues.dart';
 import 'package:motorsport/view/screens/notifications/notifications_screen.dart';
 import 'package:motorsport/view/widget/custom_app_bar_widget.dart';
 import 'package:motorsport/view/widget/my_text_widget.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../learning_hub/learning_hub.dart';
+import 'package:motorsport/services/account_service.dart';
+import 'package:motorsport/view/screens/setup_log/setup_log.dart';
 
 class Home extends StatefulWidget {
   const Home({super.key});
@@ -29,24 +30,82 @@ class Home extends StatefulWidget {
 
 class _HomeState extends State<Home> {
   final SupabaseService _service = SupabaseService.instance;
-  static const String _trackCircuitNameKey = 'track_circuit_name';
-  static const String _enginePositionKey = 'engine_position';
-  static const String _aerofoilsKey = 'aerofoils';
 
   AppUser? _user;
   bool _isLoadingUser = true;
   track_models.TrackConfiguration? _latestConfig;
   bool _isLoadingConfig = true;
-  String _trackCircuitName = '';
-  String _carType = 'Not set';
   String _note = '';
+  bool _isLoadingEvent = true;
+  String? _lastTip;
+
+  late final _buttons = <({String title, String subtitle, String? image, IconData? icon, VoidCallback onTap})>[
+    (
+      title: 'Setup Help',
+      subtitle: 'Fix a handling issue',
+      image: Assets.mainlogo,
+      icon: null,
+      onTap: _openSetupHelp,
+    ),
+    (
+      title: 'Setup Log',
+      subtitle: 'Record each session',
+      image: null,
+      icon: Icons.fact_check_outlined,
+      onTap: () => _openLog(),
+    ),
+    (
+      title: 'Start Learning',
+      subtitle: 'Motorsport University',
+      image: Assets.imagesLogo,
+      icon: null,
+      onTap: () => Get.to(() => LearningHub()),
+    ),
+    (
+      title: 'Geometry Tools',
+      subtitle: 'Free calculators',
+      image: null,
+      icon: Icons.architecture_rounded,
+      onTap: () => Get.to(() => const Geometry()),
+    ),
+  ];
 
   @override
   void initState() {
     super.initState();
     _loadUser();
     _loadLatestConfig();
-    _loadLocalSetupDetails();
+    _loadEvent();
+  }
+
+  Future<void> _loadEvent() async {
+    final account = AccountService.instance;
+    final event = await account.loadCurrentEvent();
+    String? tip;
+    if (event != null && event.isCurrent) {
+      try {
+        tip = AccountService.lastTip(await account.setupLogFor(event));
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    setState(() {
+      _lastTip = tip;
+      _isLoadingEvent = false;
+    });
+  }
+
+  Future<void> _openLog({bool newEvent = false}) async {
+    await openSetupLog(context, newEvent: newEvent);
+    _loadEvent();
+  }
+
+  /// Setup Help asks for the event once (or the driver skips), so the tip
+  /// they try can go into that event's Setup Log.
+  Future<void> _openSetupHelp() async {
+    await ensureCurrentEvent(context, allowSkip: true);
+    if (!mounted) return;
+    await Get.to(() => const IdentifyIssues());
+    _loadEvent();
   }
 
   Future<void> _loadUser() async {
@@ -107,26 +166,6 @@ class _HomeState extends State<Home> {
       ),
     );
     _loadLatestConfig();
-    _loadLocalSetupDetails();
-  }
-
-  Future<void> _loadLocalSetupDetails() async {
-    final prefs = await SharedPreferences.getInstance();
-    final trackCircuitName =
-        prefs.getString(_trackCircuitNameKey)?.trim() ?? '';
-    final enginePosition = prefs.getString(_enginePositionKey)?.trim() ?? '';
-    final aerofoils = prefs.getString(_aerofoilsKey)?.trim() ?? '';
-
-    var carType = 'Not set';
-    if (enginePosition.isNotEmpty && aerofoils.isNotEmpty) {
-      carType = '$enginePosition-engine / Aerofoils: $aerofoils';
-    }
-
-    if (!mounted) return;
-    setState(() {
-      _trackCircuitName = trackCircuitName;
-      _carType = carType;
-    });
   }
 
   String get _greetingName {
@@ -138,44 +177,6 @@ class _HomeState extends State<Home> {
 
   @override
   Widget build(BuildContext context) {
-    final List<Map<String, String>> cardData = [
-      {
-        'subtitle': '',
-        'title': 'Setup Help',
-        'image': Assets.mainlogo,
-        'route': 'setup_help',
-      },
-      {
-        'subtitle': '',
-        'title': 'Start Learning',
-        'image': Assets.imagesLogo,
-        'route': 'start_learning',
-      },
-      // {
-      //   'subtitle': 'Contact us',
-      //   'title': 'Setup History',
-      //   'image': Assets.imagesSetupHistory,
-      // },
-      // {
-      //   'subtitle': 'Contact us',
-      //   'title': 'Track map',
-      //   'image': Assets.imagesTrackMap,
-      // },
-    ];
-
-    final trackTypeText = _isLoadingConfig
-        ? 'Loading...'
-        : (_latestConfig?.trackType ?? 'Not set');
-    final trackNameText = _trackCircuitName.isNotEmpty
-        ? _trackCircuitName
-        : 'Not set';
-    final surfaceTypeText = _isLoadingConfig
-        ? 'Loading...'
-        : (_latestConfig?.surfaceType ?? 'Not set');
-    final weatherText = _isLoadingConfig
-        ? 'Loading...'
-        : (_latestConfig?.weatherCondition ?? 'Not set');
-
     return Scaffold(
       appBar: simpleAppBar(
         title: 'Chassis Doctor',
@@ -352,270 +353,56 @@ class _HomeState extends State<Home> {
           ),
           const SizedBox(height: 20),
 
-          GridView.builder(
+          GridView.count(
             shrinkWrap: true,
             padding: AppSizes.ZERO,
-            physics: const BouncingScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              mainAxisExtent: 110,
-            ),
-            itemCount: cardData.length,
-            itemBuilder: (context, index) => FadeInUp(
-              delay: staggerDelay(index),
-              child: Builder(
-                builder: (context) {
-                  return GestureDetector(
+            physics: const NeverScrollableScrollPhysics(),
+            crossAxisCount: 2,
+            crossAxisSpacing: 12,
+            mainAxisSpacing: 12,
+            childAspectRatio: 1.32,
+            children: [
+              for (final (i, b) in _buttons.indexed)
+                FadeInUp(
+                  delay: staggerDelay(i),
+                  child: _HomeButton(
+                    title: b.title,
+                    subtitle: b.subtitle,
+                    image: b.image,
+                    icon: b.icon,
                     onTap: () {
                       HapticFeedback.selectionClick();
-                      final route = cardData[index]['route'];
-                      if (route == 'setup_help') {
-                        Get.to(() => const IdentifyIssues());
-                      } else if (route == 'start_learning') {
-                        Get.to(() => LearningHub());
-                      }
+                      b.onTap();
                     },
-                    child: Stack(
-                      children: [
-                        Container(
-                          width: Get.width,
-                          padding: const EdgeInsets.all(10),
-                          decoration: BoxDecoration(
-                            border: Border.all(color: kBorderColor2, width: 1),
-                            color: kQuaternaryColor,
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 0,
-                          right: 8,
-                          child: Image.asset(Assets.imagesCardBg, height: 70),
-                        ),
-                        Container(
-                          width: Get.width,
-                          padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              CircleAvatar(
-                                radius: 34,
-                                backgroundColor: kPrimaryColor,
-                                child: ClipOval(
-                                  child: Image.asset(
-                                    cardData[index]['image'] ?? '',
-                                    height: 68,
-                                    fit: BoxFit.contain,
-                                  ),
-                                ),
-                              ),
-                              if ((cardData[index]['subtitle'] ?? '')
-                                  .isNotEmpty)
-                                MyText(
-                                  paddingTop: 8,
-                                  text: cardData[index]['subtitle'] ?? '',
-                                  size: 12,
-                                  color: kSecondaryColor,
-                                  paddingBottom: 4,
-                                ),
-                              const SizedBox(height: 8),
-                              MyText(
-                                text: cardData[index]['title'] ?? '',
-                                size: 14,
-                                weight: FontWeight.w600,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Positioned(
-                          bottom: 0,
-                          left: 0,
-                          right: 0,
-                          child: Center(
-                            child: Container(
-                              width: 90,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: kSecondaryColor,
-                                borderRadius: const BorderRadius.only(
-                                  topLeft: Radius.circular(12),
-                                  topRight: Radius.circular(12),
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-
-          const SizedBox(height: 20),
-
-          FadeInUp(
-            delay: const Duration(milliseconds: 200),
-            child: _GeometryToolsCard(
-              onTap: () => Get.to(() => const Geometry()),
-            ),
+                  ),
+                ),
+            ],
           ),
           const SizedBox(height: 20),
           FadeInUp(
-            delay: const Duration(milliseconds: 260),
-            child: Container(
-              width: Get.width,
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                border: Border.all(color: kBorderColor2, width: 1),
-                color: kQuaternaryColor,
-                borderRadius: BorderRadius.circular(12),
+            delay: const Duration(milliseconds: 220),
+            child: ValueListenableBuilder<CurrentEvent?>(
+              valueListenable: AccountService.instance.currentEvent,
+              builder: (context, event, _) => _CurrentEventCard(
+                event: (event != null && event.isCurrent) ? event : null,
+                loading: _isLoadingEvent,
+                lastTip: _lastTip,
+                onContinue: () => _openLog(),
+                onNewEvent: () => _openLog(newEvent: true),
               ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: MyText(
-                          text: 'Current Setup',
-                          size: 18,
-                          weight: FontWeight.w700,
-                        ),
-                      ),
-                      OutlinedButton(
-                        onPressed: _editTrackConfiguration,
-                        style: OutlinedButton.styleFrom(
-                          side: BorderSide(color: kSecondaryColor),
-                          minimumSize: const Size(72, 32),
-                        ),
-                        child: const Text('Edit'),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Image.asset(Assets.imagesTt, height: 20),
-                      Expanded(
-                        child: MyText(
-                          paddingLeft: 6,
-                          text: 'Name:',
-                          size: 14,
-                          color: kSecondaryColor,
-                        ),
-                      ),
-                      MyText(
-                        text: trackNameText,
-                        size: 14,
-                        weight: FontWeight.w500,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Image.asset(Assets.imagesTt, height: 20),
-                      Expanded(
-                        child: MyText(
-                          paddingLeft: 6,
-                          text: 'Track Type:',
-                          size: 14,
-                          color: kSecondaryColor,
-                        ),
-                      ),
-                      MyText(
-                        text: trackTypeText,
-                        size: 14,
-                        weight: FontWeight.w500,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Image.asset(Assets.imagesCar, height: 20),
-                      Expanded(
-                        child: MyText(
-                          paddingLeft: 6,
-                          text: 'Car Type:',
-                          size: 14,
-                          color: kSecondaryColor,
-                        ),
-                      ),
-                      MyText(text: _carType, size: 14, weight: FontWeight.w500),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Image.asset(Assets.imagesSt, height: 20),
-                      Expanded(
-                        child: MyText(
-                          paddingLeft: 6,
-                          text: 'Surface Type:',
-                          size: 14,
-                          color: kSecondaryColor,
-                        ),
-                      ),
-                      MyText(
-                        text: surfaceTypeText,
-                        size: 14,
-                        weight: FontWeight.w500,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Image.asset(Assets.imagesW, height: 20),
-                      Expanded(
-                        child: MyText(
-                          paddingLeft: 6,
-                          text: 'Weather:',
-                          size: 14,
-                          color: kSecondaryColor,
-                        ),
-                      ),
-                      MyText(
-                        text: weatherText,
-                        size: 14,
-                        weight: FontWeight.w500,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  if (_note.isNotEmpty)
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Icon(
-                          Icons.sticky_note_2_outlined,
-                          color: kSecondaryColor,
-                          size: 20,
-                        ),
-                        Expanded(
-                          child: MyText(
-                            paddingLeft: 6,
-                            text: 'Notes: ',
-                            size: 14,
-                            color: kSecondaryColor,
-                            maxLines: 3,
-                            textOverflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        MyText(text: _note, size: 14, weight: FontWeight.w500),
-                      ],
-                    ),
-                  const SizedBox(height: 12),
-                ],
-              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          FadeInUp(
+            delay: const Duration(milliseconds: 280),
+            child: _MyCarCard(
+              config: _latestConfig,
+              loading: _isLoadingConfig,
+              note: _note,
+              onEdit: _editTrackConfiguration,
             ),
           ),
           const SizedBox(height: 18),
-
           // Center(child: Image.asset(Assets.imagesChassisDoc, height: 36)),
           const SizedBox(height: 20),
 
@@ -712,10 +499,21 @@ class _HomeState extends State<Home> {
   }
 }
 
-/// Home entry to the geometry calculators (shared with the website).
-class _GeometryToolsCard extends StatelessWidget {
-  const _GeometryToolsCard({required this.onTap});
 
+/// One of the four home buttons.
+class _HomeButton extends StatelessWidget {
+  const _HomeButton({
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+    this.image,
+    this.icon,
+  });
+
+  final String title;
+  final String subtitle;
+  final String? image;
+  final IconData? icon;
   final VoidCallback onTap;
 
   @override
@@ -725,46 +523,225 @@ class _GeometryToolsCard extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.all(14),
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(12),
             border: Border.all(color: kBorderColor2),
-            gradient: LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [kQuaternaryColor, Color.lerp(kQuaternaryColor, gold, 0.12)!],
-            ),
+            color: kQuaternaryColor,
+            borderRadius: BorderRadius.circular(12),
           ),
-          child: Row(
+          child: Stack(
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color: gold.withValues(alpha: 0.16),
-                ),
-                child: Icon(Icons.architecture_rounded, color: gold, size: 28),
+              Positioned(
+                bottom: -10,
+                right: -4,
+                child: Image.asset(Assets.imagesCardBg, height: 58),
               ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    MyText(text: 'Geometry Tools', size: 15, weight: FontWeight.w700),
-                    const SizedBox(height: 3),
-                    MyText(
-                      text: 'Roll centre, corner weights and motion ratio. Save setups for every race.',
-                      size: 12,
-                      color: kTertiaryColor.withValues(alpha: 0.75),
-                    ),
-                  ],
-                ),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  CircleAvatar(
+                    radius: 24,
+                    backgroundColor: image != null
+                        ? kPrimaryColor
+                        : gold.withValues(alpha: 0.16),
+                    child: image != null
+                        ? ClipOval(
+                            child: Image.asset(image!, height: 48, fit: BoxFit.contain),
+                          )
+                        : Icon(icon, color: gold, size: 26),
+                  ),
+                  const Spacer(),
+                  MyText(text: title, size: 14.5, weight: FontWeight.w700),
+                  MyText(
+                    paddingTop: 2,
+                    text: subtitle,
+                    size: 11.5,
+                    maxLines: 1,
+                    textOverflow: TextOverflow.ellipsis,
+                    color: kTertiaryColor.withValues(alpha: 0.7),
+                  ),
+                ],
               ),
-              Icon(Icons.chevron_right_rounded, color: gold),
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+BoxDecoration _cardDecoration() => BoxDecoration(
+      border: Border.all(color: kBorderColor2),
+      color: kQuaternaryColor,
+      borderRadius: BorderRadius.circular(12),
+    );
+
+Widget _line(String text, {bool strong = false, IconData? icon}) => Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (icon != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(icon, size: 16, color: kSecondaryColor),
+            ),
+            const SizedBox(width: 6),
+          ],
+          Expanded(
+            child: MyText(
+              text: text,
+              size: strong ? 14.5 : 13,
+              weight: strong ? FontWeight.w600 : FontWeight.w400,
+              color: strong ? null : kTertiaryColor.withValues(alpha: 0.78),
+            ),
+          ),
+        ],
+      ),
+    );
+
+/// Today's event: where, which day, the next session and the last tip tried,
+/// with Continue log / New event.
+class _CurrentEventCard extends StatelessWidget {
+  const _CurrentEventCard({
+    required this.event,
+    required this.loading,
+    required this.lastTip,
+    required this.onContinue,
+    required this.onNewEvent,
+  });
+
+  final CurrentEvent? event;
+  final bool loading;
+  final String? lastTip;
+  final VoidCallback onContinue;
+  final VoidCallback onNewEvent;
+
+  @override
+  Widget build(BuildContext context) {
+    final gold = kSecondaryColor;
+    final e = event;
+    final buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.circular(22));
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          MyText(text: 'Current event', size: 17, weight: FontWeight.w700),
+          if (loading && e == null)
+            _line('Loading…')
+          else if (e == null)
+            _line('No event today. Start one and every tool fills in the track and day for you.')
+          else ...[
+            _line(e.title, strong: true),
+            _line(
+              [e.dayLabel, if (e.session != null) '${e.session} next'].join(' · '),
+              icon: Icons.event_rounded,
+            ),
+            if (lastTip != null)
+              _line('Last tip tried: $lastTip', icon: Icons.flag_outlined),
+          ],
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              if (e != null) ...[
+                Expanded(
+                  child: ElevatedButton(
+                    onPressed: onContinue,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: gold,
+                      foregroundColor: kPrimaryColor,
+                      elevation: 0,
+                      minimumSize: const Size(0, 44),
+                      shape: buttonShape,
+                    ),
+                    child: const Text('Continue log', style: TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: onNewEvent,
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: gold,
+                    side: BorderSide(color: gold.withValues(alpha: 0.8)),
+                    minimumSize: const Size(0, 44),
+                    shape: buttonShape,
+                  ),
+                  child: const Text('New event', style: TextStyle(fontWeight: FontWeight.w700)),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The car, driver and configuration shared with the website.
+class _MyCarCard extends StatelessWidget {
+  const _MyCarCard({
+    required this.config,
+    required this.loading,
+    required this.note,
+    required this.onEdit,
+  });
+
+  final track_models.TrackConfiguration? config;
+  final bool loading;
+  final String note;
+  final VoidCallback onEdit;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = config;
+    final name = [
+      c?.displayName ?? 'My car',
+      if ((c?.carNumber ?? '').isNotEmpty) 'No. ${c!.carNumber}',
+    ].join(' · ');
+    final track = [?c?.trackType, ?c?.surfaceType, ?c?.weatherCondition];
+    final car = [
+      if (c?.enginePosition != null) '${c!.enginePosition} engine',
+      ?c?.driveType,
+      if (c?.aerofoils != null) c!.aerofoils == 'Yes' ? 'Aerofoils' : 'No aerofoils',
+    ];
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: _cardDecoration(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: MyText(text: 'My car', size: 17, weight: FontWeight.w700)),
+              OutlinedButton(
+                onPressed: onEdit,
+                style: OutlinedButton.styleFrom(
+                  side: BorderSide(color: kSecondaryColor),
+                  minimumSize: const Size(72, 32),
+                ),
+                child: const Text('Edit'),
+              ),
+            ],
+          ),
+          if (loading && c == null)
+            _line('Loading…')
+          else if (c == null)
+            _line('Not set yet. Tap Edit to add your car once: the app and the website both use it.')
+          else ...[
+            _line(name, strong: true),
+            if ((c.driverName ?? '').isNotEmpty)
+              _line('Driver: ${c.driverName}', icon: Icons.person_outline_rounded),
+            if (track.isNotEmpty) _line(track.join(' · '), icon: Icons.flag_circle_outlined),
+            if (car.isNotEmpty) _line(car.join(' · '), icon: Icons.directions_car_outlined),
+            if (note.isNotEmpty) _line(note, icon: Icons.sticky_note_2_outlined),
+          ],
+        ],
       ),
     );
   }

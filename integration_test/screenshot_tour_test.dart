@@ -58,6 +58,7 @@ const _record = bool.fromEnvironment('TOUR_RECORD');
 const _modern = bool.fromEnvironment('TOUR_MODERN');
 const _marketing = bool.fromEnvironment('TOUR_MARKETING');
 const _gate = String.fromEnvironment('TOUR_GATE');
+const _setupLog = bool.fromEnvironment('TOUR_SETUP_LOG');
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -73,6 +74,12 @@ void main() {
 
     if (_demo) {
       await _demoWalkthrough(tester);
+      print('TOUR_DONE');
+      return;
+    }
+
+    if (_setupLog) {
+      await _setupLogFlow(tester);
       print('TOUR_DONE');
       return;
     }
@@ -1026,4 +1033,107 @@ Future<void> _marketingFlow(WidgetTester t) async {
   Get.offAll(() => const BottomNavBar(initialIndex: 3));
   await _wait(t, 5000);
   await _shot(t, theme, 'profile');
+}
+
+/// Alan's shared car, driver and event: new home, "New event?", the Setup Log
+/// signed in, and a Setup Help tip kept in the log.
+Future<void> _setupLogFlow(WidgetTester t) async {
+  final client = Supabase.instance.client;
+  await client.auth.signInWithPassword(email: _email, password: _password);
+  await _wait(t, 2000);
+  final uid = client.auth.currentUser!.id;
+  final c = await SupabaseService.instance.getLatestTrackConfigurationForUser(uid);
+  await client.rpc('save_my_car_configuration', params: {
+    'track_type': c?.trackType ?? 'Oval',
+    'surface': c?.surfaceType ?? 'Tarmac/Paved',
+    'weather': c?.weatherCondition ?? 'Dry',
+    'engine_position': c?.enginePosition ?? 'Front',
+    'aerofoils': c?.aerofoils ?? 'No',
+    'drive_type': c?.driveType ?? 'RWD',
+    'driver_name': 'James Carter',
+    'car_number': '47',
+  });
+  // Start with no current event, as on a new race day.
+  await client.from('current_events').delete().eq('user_id', uid);
+
+  Get.offAll(() => const BottomNavBar());
+  await _wait(t, 9000);
+  await _shot(t, 'log', '1_home');
+  await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
+  await _wait(t, 1000);
+  await _shot(t, 'log', '2_home_cards');
+
+  await t.tap(find.text('New event').first);
+  await _wait(t, 1500);
+  await _shot(t, 'log', '3_new_event');
+  final fields = find.byType(TextFormField);
+  await t.enterText(fields.at(0), 'Club meeting');
+  await t.enterText(fields.at(1), 'Mendips Raceway');
+  await _wait(t, 400);
+  final heat = find.text('Heat 2');
+  if (heat.evaluate().isNotEmpty) await t.tap(heat.first);
+  await t.tap(find.text('Other').first);
+  await _wait(t, 600);
+  await t.enterText(find.byType(TextFormField).last, 'Heat 3');
+  await t.testTextInput.receiveAction(TextInputAction.done);
+  await _wait(t, 800);
+  await _shot(t, 'log', '4_filled');
+  await t.tap(find.text('Start event').first);
+  await _wait(t, 16000);
+  await _shot(t, 'log', '5_setup_log');
+  final web = geometryDebugController;
+  if (web != null) {
+    final signedIn = await web.runJavaScriptReturningResult(
+      "(function(){var v=localStorage.getItem('chassis-doctor:auth');"
+      "return v?JSON.parse(v).user.email:'none'})()",
+    );
+    print('PAGE_SIGNED_IN_AS:$signedIn');
+  }
+  Get.back();
+  await _wait(t, 4000);
+  await _shot(t, 'log', '6_home_event');
+
+  // Setup Help: the event is current, so no question; keep the first tip.
+  final symptoms = await SupabaseService.instance.getChassisSymptoms();
+  final understeer = symptoms.firstWhere(
+    (s) => s.title.toLowerCase() == 'understeer',
+    orElse: () => symptoms.first,
+  );
+  Get.to(() => SetupRecommendation(symptom: understeer));
+  await _wait(t, 4000);
+  await t.tap(find.text('Corner Entry').first);
+  await _wait(t, 500);
+  final go = find.text('Recommend Adjustments');
+  await t.ensureVisible(go.first);
+  await t.tap(go.first);
+  await _wait(t, 5000);
+  final tryIt = find.text('Try this');
+  await t.ensureVisible(tryIt.first);
+  await _wait(t, 600);
+  await _shot(t, 'log', '7_tips');
+  await t.tap(tryIt.first);
+  await _wait(t, 3000);
+  await _shot(t, 'log', '8_kept');
+  final log = await client
+      .from('saved_setups')
+      .select('name, track_name, event_date, data')
+      .eq('tool', 'setup-record')
+      .order('updated_at', ascending: false)
+      .limit(1)
+      .maybeSingle();
+  print('SETUP_LOG_ROW:${jsonEncode(log)}');
+
+  Get.offAll(() => const BottomNavBar());
+  await _wait(t, 7000);
+  await t.drag(find.byType(Scrollable).first, const Offset(0, -600));
+  await _wait(t, 1000);
+  await _shot(t, 'log', '9_home_last_tip');
+
+  Get.to(() => TrackConfiguration());
+  await _wait(t, 3000);
+  await _shot(t, 'log', '10_car_screen');
+
+  Get.off(() => const GeometryCalculatorScreen(tool: GeometryTool.centreOfGravity));
+  await _wait(t, 10000);
+  await _shot(t, 'log', '11_cog');
 }

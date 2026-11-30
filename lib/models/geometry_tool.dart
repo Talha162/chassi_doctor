@@ -63,14 +63,30 @@ class GeometryTool {
 
   static const setupRecord = GeometryTool(
     key: 'setup-record',
-    title: 'Setup Record',
-    shortTitle: 'Setup Record',
+    title: 'Setup Log',
+    shortTitle: 'Setup Log',
     summary: 'One record per session: weights, springs, geometry, tyres, how the car felt and lap times, with every change tracked.',
     stateKey: 'chassis-doctor:setup-record:v1',
     icon: Icons.fact_check_outlined,
   );
 
-  static const all = [setupRecord, rollCentre, beamAxle, cornerWeight, motionRatio];
+  static const centreOfGravity = GeometryTool(
+    key: 'centre-of-gravity',
+    title: 'Centre of Gravity Calculator',
+    shortTitle: 'CoG Height',
+    summary: 'Centre of gravity height from your corner weights, raised on one axle.',
+    stateKey: 'chassis-doctor:centre-of-gravity:v1',
+    icon: Icons.height_rounded,
+  );
+
+  static const all = [
+    setupRecord,
+    rollCentre,
+    beamAxle,
+    cornerWeight,
+    motionRatio,
+    centreOfGravity,
+  ];
 
   static GeometryTool? byKey(String key) {
     for (final t in all) {

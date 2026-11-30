@@ -75,9 +75,13 @@ class _SaveSessionFormState extends State<_SaveSessionForm> {
   bool _saving = false;
   String? _error;
 
+  // The agreed session names (oval and circuit); any other name can be typed.
   static const _suggestions = [
     'Practice',
     'Qualifying',
+    'Heat 1',
+    'Heat 2',
+    'Final',
     'Race 1',
     'Race 2',
     'Test day',

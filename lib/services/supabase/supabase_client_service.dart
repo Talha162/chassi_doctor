@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:motorsport/services/account_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../models/app_user.dart';
@@ -541,6 +542,74 @@ class SupabaseService {
     return '$track\_$surface\_$engine\_$aero\_$weather\_$drive';
   }
 
+  /// Setup Help tips from `get_setup_advice`, the same lookup the website's
+  /// Setup Log uses, one call per corner stage ([stages]: entry, mid, exit).
+  /// Each tip carries its rank, area tag, stage and symptom, so a chosen tip
+  /// can be kept in the Setup Log exactly as the website expects.
+  Future<List<AdjustmentRecommendation>> getSetupAdvice({
+    required TrackConfiguration config,
+    required List<String> stages,
+    required String symptom,
+  }) async {
+    final car = <String, String>{
+      'trackType': config.trackType ?? '',
+      'surface': config.surfaceType ?? '',
+      'engine': config.enginePosition ?? '',
+      'aerofoils': config.aerofoils ?? '',
+      'weather': config.weatherCondition ?? '',
+      'drive': config.driveType ?? '',
+    };
+    final sym = symptom.trim().toLowerCase();
+    final out = <AdjustmentRecommendation>[];
+    for (final stage in stages) {
+      final rows = await _client.rpc(
+        'get_setup_advice',
+        params: {
+          'track_type': car['trackType'],
+          'surface': car['surface'],
+          'engine_position': car['engine'],
+          'aerofoils': car['aerofoils'],
+          'weather': car['weather'],
+          'drive_type': car['drive'],
+          'stage': stage,
+          'symptom': sym,
+        },
+      );
+      for (final r in (rows as List).cast<Map<String, dynamic>>()) {
+        final priority = (r['priority'] as String?)?.trim().toUpperCase();
+        out.add(AdjustmentRecommendation(
+          title: r['adjustment'] as String? ?? '',
+          details: r['reason'] as String? ?? '',
+          category: r['setup_level'] as String?,
+          priorityOrder: const {'H': 0, 'M': 1, 'L': 2}[priority] ?? 1,
+          rank: (r['rank'] as num?)?.toInt(),
+          priority: priority,
+          area: r['area'] as String?,
+          areaLabel: r['area_label'] as String?,
+          stage: stage,
+          symptom: sym,
+          car: car,
+        ));
+      }
+    }
+    // Several stages: quick trackside changes first, then bigger ones, as
+    // before. A stable sort keeps each stage's own order.
+    if (stages.length > 1) {
+      const levelOrder = {'secondary': 0, 'primary': 1};
+      final indexed = out.asMap().entries.toList()
+        ..sort((a, b) {
+          int lv(AdjustmentRecommendation r) =>
+              levelOrder[(r.category ?? '').toLowerCase()] ?? 2;
+          final c = lv(a.value).compareTo(lv(b.value));
+          if (c != 0) return c;
+          final p = (a.value.priorityOrder ?? 1).compareTo(b.value.priorityOrder ?? 1);
+          return p != 0 ? p : a.key.compareTo(b.key);
+        });
+      return indexed.map((e) => e.value).toList();
+    }
+    return out;
+  }
+
   /// Fetches setup advice from `chassis_combination_advice`, matched on the
   /// 6 car/track config columns + the symptom string built from
   /// (selected issue title) + (symptom title).
@@ -1074,13 +1143,18 @@ class SupabaseService {
   }) async {
     final userId = _client.auth.currentUser?.id;
     if (userId == null) throw StateError('Not signed in');
+    final kept = await _keepSetupLogAdvice(
+      tool: tool,
+      data: data,
+      eventDate: eventDate,
+    );
     final res = await _client
         .from('saved_setups')
         .insert({
           'user_id': userId,
           'tool': tool,
           'state_key': stateKey,
-          'data': data,
+          'data': kept.data,
           'name': name.trim(),
           'track_name': _blankToNull(trackName),
           'event_date': eventDate == null ? null : _isoDate(eventDate),
@@ -1089,7 +1163,55 @@ class SupabaseService {
         })
         .select(_setupColumns)
         .single();
+    // A Setup Log started by a Setup Help tip holds no figures; its tips now
+    // live in this save, so the empty placeholder goes.
+    if (kept.placeholderIds.isNotEmpty) {
+      await _client.from('saved_setups').delete().inFilter('id', kept.placeholderIds);
+    }
     return SavedSetup.fromJson(res);
+  }
+
+  /// The Setup Log page doesn't keep `advice` (the tips chosen in Setup
+  /// Help) yet, so saving its figures must not lose them: carry over the
+  /// tips already saved for the same event day.
+  Future<({Map<String, dynamic> data, List<String> placeholderIds})>
+      _keepSetupLogAdvice({
+    required String tool,
+    required Map<String, dynamic> data,
+    DateTime? eventDate,
+    String? id,
+  }) async {
+    if (tool != AccountService.setupLogTool) {
+      return (data: data, placeholderIds: <String>[]);
+    }
+    try {
+      var query = _client
+          .from('saved_setups')
+          .select('id, data')
+          .eq('tool', tool);
+      if (id != null) {
+        query = query.eq('id', id);
+      } else if (eventDate != null) {
+        query = query.eq('event_date', _isoDate(eventDate));
+      } else {
+        return (data: data, placeholderIds: <String>[]);
+      }
+      final rows = (await query as List).cast<Map<String, dynamic>>();
+      var advice = AccountService.adviceOf(data);
+      final placeholders = <String>[];
+      for (final row in rows) {
+        final rowData = (row['data'] as Map?)?.cast<String, dynamic>();
+        advice = AccountService.mergeAdvice(advice, AccountService.adviceOf(rowData));
+        if (id == null && rowData != null && !rowData.containsKey('current')) {
+          placeholders.add(row['id'] as String);
+        }
+      }
+      if (advice.isEmpty) return (data: data, placeholderIds: <String>[]);
+      return (data: {...data, 'advice': advice}, placeholderIds: placeholders);
+    } catch (e) {
+      debugPrint('[SUPABASE] could not carry over Setup Log tips: $e');
+      return (data: data, placeholderIds: <String>[]);
+    }
   }
 
   /// Overwrite a setup's figures with the calculator's current state.
@@ -1098,9 +1220,13 @@ class SupabaseService {
     required String stateKey,
     required Map<String, dynamic> data,
   }) async {
+    final tool = stateKey == 'chassis-doctor:setup-record:v1'
+        ? AccountService.setupLogTool
+        : '';
+    final kept = await _keepSetupLogAdvice(tool: tool, data: data, id: id);
     final res = await _client
         .from('saved_setups')
-        .update({'data': data, 'state_key': stateKey, 'source': 'app'})
+        .update({'data': kept.data, 'state_key': stateKey, 'source': 'app'})
         .eq('id', id)
         .select(_setupColumns)
         .single();

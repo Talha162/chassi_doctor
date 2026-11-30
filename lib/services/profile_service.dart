@@ -12,6 +12,8 @@ class ProfileService {
     String? enginePosition,
     String? aerofoils,
     String? driveType,
+    String? driverName,
+    String? carNumber,
   }) async {
     final userId = _supabase.auth.currentUser?.id;
     if (userId == null) {
@@ -28,6 +30,11 @@ class ProfileService {
       if (enginePosition != null) 'engine_position': enginePosition,
       if (aerofoils != null) 'aerofoils': aerofoils,
       if (driveType != null) 'extra_setup': {'drive_type': driveType},
+      // Shared with the website; '' clears them.
+      if (driverName != null)
+        'driver_name': driverName.trim().isEmpty ? null : driverName.trim(),
+      if (carNumber != null)
+        'car_number': carNumber.trim().isEmpty ? null : carNumber.trim(),
     };
 
     List<dynamic> updated = const [];

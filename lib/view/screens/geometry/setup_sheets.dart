@@ -4,6 +4,7 @@ import 'package:motorsport/config/theme/theme_controller.dart';
 import 'package:motorsport/constants/app_colors.dart';
 import 'package:motorsport/models/geometry_tool.dart';
 import 'package:motorsport/models/saved_setup.dart';
+import 'package:motorsport/services/account_service.dart';
 import 'package:motorsport/services/supabase/supabase_client_service.dart';
 import 'package:motorsport/utils/app_error.dart';
 import 'package:motorsport/utils/app_snackbar.dart';
@@ -128,6 +129,30 @@ class _SaveSetupFormState extends State<_SaveSetupForm> {
   bool _submitted = false;
   bool _saving = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.existing == null) _fillFromEvent();
+  }
+
+  /// A new save starts from the current event (name, track and day). Only
+  /// empty fields are filled, never what the member has typed.
+  Future<void> _fillFromEvent() async {
+    final account = AccountService.instance;
+    final event = account.currentEvent.value ?? await account.loadCurrentEvent();
+    if (!mounted || event == null || !event.isCurrent) return;
+    setState(() {
+      if (_name.text.trim().isEmpty) {
+        _name.text = [?event.eventName, ?event.session].join(' · ');
+      }
+      if (_track.text.trim().isEmpty && event.trackName != null) {
+        _track.text = event.trackName!;
+      }
+      final today = DateUtils.dateOnly(DateTime.now());
+      if (_date == null || _date == today) _date = event.eventDate;
+    });
+  }
 
   @override
   void dispose() {

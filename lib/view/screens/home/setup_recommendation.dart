@@ -13,6 +13,7 @@ import 'package:motorsport/models/chassis_issue_option.dart';
 import 'package:motorsport/models/chassis_session.dart';
 import 'package:motorsport/view/screens/bottom_nav_bar/bottom_nav_bar.dart';
 import 'package:motorsport/view/screens/home/save_session_sheet.dart';
+import 'package:motorsport/view/screens/setup_log/setup_log.dart';
 import 'package:motorsport/view/widget/app_dialog.dart';
 import 'package:motorsport/config/theme/theme_controller.dart';
 import 'package:motorsport/view/screens/geometry/setup_sheets.dart' show formatSetupDate;
@@ -49,6 +50,26 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
   List<AdjustmentRecommendation> _recommendations = [];
   List<ChassisIssueOption> _lastIssues = [];
   ChassisSession? _savedSession;
+
+  /// Tips kept in the Setup Log this time (by index).
+  final Set<int> _kept = {};
+  int? _keeping;
+
+  Future<void> _keepTip(int index) async {
+    if (_keeping != null || _kept.contains(index)) return;
+    final rec = _recommendations[index];
+    if (rec.stage == null) return;
+    setState(() => _keeping = index);
+    final ok = await keepTipInSetupLog(
+      context,
+      () => rec.toSetupLogAdvice(DateTime.now()),
+    );
+    if (!mounted) return;
+    setState(() {
+      _keeping = null;
+      if (ok) _kept.add(index);
+    });
+  }
   static const Set<String> _stageIssues = {
     'corner entry',
     'mid corner',
@@ -216,11 +237,32 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
         '═══════════════════════════════════════════════════════════\n',
       );
 
-      final candidates = await _supabaseService.getCombinationAdvice(
-        symptomTitle: widget.symptom.title,
-        issueTitles: selectedIssues.map((i) => i.title).toList(),
-        trackConfiguration: _trackConfiguration,
-      );
+      // Understeer / oversteer by corner stage: the shared get_setup_advice
+      // lookup (same tips, ranks and area tags as the website's Setup Log).
+      const stageOf = {
+        'corner entry': 'entry',
+        'mid corner': 'mid',
+        'corner exit': 'exit',
+      };
+      final stages = [
+        for (final s in const ['entry', 'mid', 'exit'])
+          if (selectedIssues.any(
+            (i) => stageOf[i.title.trim().toLowerCase()] == s,
+          ))
+            s,
+      ];
+      final config = _trackConfiguration;
+      final candidates = (stages.isNotEmpty && config != null)
+          ? await _supabaseService.getSetupAdvice(
+              config: config,
+              stages: stages,
+              symptom: widget.symptom.title,
+            )
+          : await _supabaseService.getCombinationAdvice(
+              symptomTitle: widget.symptom.title,
+              issueTitles: selectedIssues.map((i) => i.title).toList(),
+              trackConfiguration: _trackConfiguration,
+            );
 
       if (!mounted) return;
 
@@ -273,6 +315,7 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
       // Nothing is saved yet: the driver chooses "Save to session" below.
       setState(() {
         _recommendations = finalRecommendations;
+        _kept.clear();
         _lastIssues = selectedIssues;
         _savedSession = null;
       });
@@ -712,6 +755,12 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
                       child: _AdjustmentTile(
                         title: recommendation.title,
                         subtitle: recommendation.details,
+                        area: recommendation.areaLabel,
+                        kept: _kept.contains(index),
+                        keeping: _keeping == index,
+                        onKeep: recommendation.stage == null
+                            ? null
+                            : () => _keepTip(index),
                         trailing:
                             (recommendation.category == null ||
                                 recommendation.category!.trim().isEmpty)
@@ -947,21 +996,30 @@ class _AdjustmentTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final String? trailing;
+  final String? area;
+  final bool kept;
+  final bool keeping;
+  final VoidCallback? onKeep;
 
   const _AdjustmentTile({
-    Key? key,
     required this.title,
     required this.subtitle,
     required this.trailing,
-  }) : super(key: key);
+    this.area,
+    this.kept = false,
+    this.keeping = false,
+    this.onKeep,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final gold = kSecondaryColor;
+    const green = Color(0xff3DD68C);
     return Container(
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
         color: kQuaternaryColor,
-        border: Border.all(color: kBorderColor2),
+        border: Border.all(color: kept ? green.withValues(alpha: 0.6) : kBorderColor2),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -990,6 +1048,54 @@ class _AdjustmentTile extends StatelessWidget {
             ],
           ),
           MyText(paddingTop: 8, text: subtitle, size: 14),
+          if (area != null || onKeep != null) ...[
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                if (area != null)
+                  Flexible(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: gold.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(50),
+                      ),
+                      child: MyText(
+                        text: area!,
+                        size: 11,
+                        color: gold,
+                        maxLines: 1,
+                        textOverflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                const Spacer(),
+                if (onKeep != null)
+                  TextButton.icon(
+                    onPressed: (kept || keeping) ? null : onKeep,
+                    style: TextButton.styleFrom(
+                      foregroundColor: gold,
+                      disabledForegroundColor: kept ? green : gold.withValues(alpha: 0.5),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    icon: keeping
+                        ? SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: gold),
+                          )
+                        : Icon(
+                            kept ? Icons.check_circle_rounded : Icons.flag_outlined,
+                            size: 18,
+                          ),
+                    label: Text(
+                      kept ? 'In your Setup Log' : 'Try this',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+              ],
+            ),
+          ],
         ],
       ),
     );

@@ -6,6 +6,7 @@ import 'package:motorsport/config/theme/theme_controller.dart';
 import 'package:motorsport/constants/app_colors.dart';
 import 'package:motorsport/models/geometry_tool.dart';
 import 'package:motorsport/models/saved_setup.dart';
+import 'package:motorsport/services/account_service.dart';
 import 'package:motorsport/utils/app_error.dart';
 import 'package:motorsport/utils/app_snackbar.dart';
 import 'package:motorsport/utils/motion.dart';
@@ -25,12 +26,16 @@ class GeometryCalculatorScreen extends StatefulWidget {
     super.key,
     required this.tool,
     this.initialSetup,
+    this.event,
   });
 
   final GeometryTool tool;
 
   /// Opened straight from a saved setup (e.g. from the Geometry hub).
   final SavedSetup? initialSetup;
+
+  /// The current event, when opened as the Setup Log.
+  final CurrentEvent? event;
 
   @override
   State<GeometryCalculatorScreen> createState() =>
@@ -41,6 +46,7 @@ class _GeometryCalculatorScreenState extends State<GeometryCalculatorScreen> {
   late final WebViewController _web;
 
   bool _ready = false;
+  bool _sessionChecked = false;
   SavedSetup? _current;
 
   @override
@@ -120,7 +126,34 @@ class _GeometryCalculatorScreenState extends State<GeometryCalculatorScreen> {
     return ok ?? false;
   }
 
+  /// Signs the page in as the app's member (website pages read My car and
+  /// Current event from Supabase themselves). If the page had no session or
+  /// an older one, it is stored and the page loaded again, once.
+  Future<bool> _signInPage() async {
+    if (_sessionChecked) return false;
+    _sessionChecked = true;
+    try {
+      final session = await AccountService.instance.sessionForWebPage();
+      if (session == null) return false;
+      final json = jsonEncode(jsonEncode(session));
+      final changed = await _web.runJavaScriptReturningResult(
+        "(function(){try{var k='chassis-doctor:auth';var n=$json;"
+        "var o=localStorage.getItem(k);var a=o?JSON.parse(o).access_token:null;"
+        "if(a===JSON.parse(n).access_token)return 0;"
+        "localStorage.setItem(k,n);return 1;}catch(e){return 0}})()",
+      );
+      if (changed.toString() == '1' || changed == true) {
+        await _loadPage();
+        return true;
+      }
+    } catch (e) {
+      debugPrint('[GEOMETRY] page sign-in skipped: $e');
+    }
+    return false;
+  }
+
   Future<void> _onLoaded() async {
+    if (await _signInPage()) return; // loads again with the session
     // The page can report "finished" before React has drawn the calculator
     // (and the first WebView start-up on a device is slow), so keep the
     // loading cover until the calculator is actually on screen.
@@ -140,8 +173,10 @@ class _GeometryCalculatorScreenState extends State<GeometryCalculatorScreen> {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     final setup = widget.initialSetup;
-    if (setup != null) {
-      await _loadIntoCalculator(setup, announce: true);
+    // A Setup Log started from a Setup Help tip holds only the tip, no
+    // figures yet: keep it as the save target, but leave the page as it is.
+    if (setup != null && setup.data.containsKey('current')) {
+      await _loadIntoCalculator(setup, announce: widget.event == null);
     }
     // Two frames for the WebView to composite before fading it in.
     await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -220,6 +255,34 @@ class _GeometryCalculatorScreenState extends State<GeometryCalculatorScreen> {
       appBar: simpleAppBar(title: widget.tool.shortTitle),
       body: Column(
         children: [
+          if (_current == null && widget.event != null)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
+              color: kPrimaryColor,
+              child: Row(
+                children: [
+                  Icon(Icons.flag_rounded, color: gold, size: 18),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      [
+                        widget.event!.title,
+                        widget.event!.dayLabel,
+                        ?widget.event!.session,
+                      ].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: kTertiaryColor,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 13.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (_current != null)
             FadeInUp(
               key: ValueKey(_current!.id),

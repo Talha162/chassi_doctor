@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:get/get.dart';
 import 'package:motorsport/services/auth/auth_service.dart';
 import 'package:motorsport/utils/app_error.dart';
@@ -80,7 +82,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
     showAppDialog(
       title: 'Delete your account?',
       message:
-          'This permanently deletes your account and saved setups. It does not cancel an App Store subscription.',
+          'This permanently deletes your account and saved setups. It does not cancel a ${Platform.isIOS ? 'App Store' : 'Google Play'} subscription.',
       icon: Icons.delete_outline_rounded,
       primaryLabel: 'Delete account',
       onPrimary: () async {
@@ -244,7 +246,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                         ),
                         _BenefitRow(
                           text:
-                              'Geometry tools, Setup Record and saved setups',
+                              'Geometry tools, Setup Log and saved setups',
                         ),
                       ],
                       const _BenefitRow(

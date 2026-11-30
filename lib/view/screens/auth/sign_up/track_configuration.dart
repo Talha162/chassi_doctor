@@ -74,6 +74,14 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
   final TextEditingController _trackCircuitNameController =
       TextEditingController();
   final TextEditingController _notesController = TextEditingController();
+  final TextEditingController _driverController = TextEditingController();
+  final TextEditingController _carNumberController = TextEditingController();
+
+  /// Older saves stored the track type as the name when none was typed;
+  /// that isn't a name, so the field starts empty instead.
+  static bool _isTrackTypeLabel(String v) =>
+      const {'oval', 'circuit/road course', 'circuit'}
+          .contains(v.trim().toLowerCase());
 
   final Map<String, int> selectedIndexes = {
     'Track Type': 0,
@@ -116,6 +124,8 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
         enginePosition: enginePosition,
         aerofoils: aerofoils,
         driveType: driveType,
+        driverName: _driverController.text.trim(),
+        carNumber: _carNumberController.text.trim(),
       );
 
       final userId = Supabase.instance.client.auth.currentUser?.id;
@@ -174,6 +184,31 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
     _loadLatestConfigurationIfNeeded();
     _loadLocalConfiguration();
     _loadNote();
+    _loadDriver();
+  }
+
+  Future<void> _loadDriver() async {
+    final userId = Supabase.instance.client.auth.currentUser?.id;
+    if (userId == null) return;
+    try {
+      final latest =
+          await _supabaseService.getLatestTrackConfigurationForUser(userId);
+      if (!mounted || latest == null) return;
+      setState(() {
+        if (_driverController.text.isEmpty) {
+          _driverController.text = latest.driverName ?? '';
+        }
+        if (_carNumberController.text.isEmpty) {
+          _carNumberController.text = latest.carNumber ?? '';
+        }
+        final name = latest.displayName;
+        if (name != null && _trackCircuitNameController.text.isEmpty) {
+          _trackCircuitNameController.text = name;
+        }
+      });
+    } catch (e) {
+      debugPrint('Failed to load driver details: $e');
+    }
   }
 
   Future<void> _loadNote() async {
@@ -202,6 +237,8 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
   void dispose() {
     _trackCircuitNameController.dispose();
     _notesController.dispose();
+    _driverController.dispose();
+    _carNumberController.dispose();
     super.dispose();
   }
 
@@ -230,7 +267,9 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
     if (!mounted) return;
 
     setState(() {
-      if (nickname != null) {
+      if (nickname != null &&
+          !_isTrackTypeLabel(nickname) &&
+          _trackCircuitNameController.text.isEmpty) {
         _trackCircuitNameController.text = nickname;
       }
       if (enginePosition != null) {
@@ -364,7 +403,7 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
                     Image.asset(Assets.imagesCircuit, height: 24),
                     Expanded(
                       child: MyText(
-                        text: 'Track/Circuit Nickname',
+                        text: 'Car name',
                         size: 16,
                         weight: FontWeight.w500,
                         color: kSecondaryColor,
@@ -378,9 +417,46 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
                   controller: _trackCircuitNameController,
                   style: TextStyle(color: kWhiteColor),
                   cursorColor: kWhiteColor,
+                  maxLength: 80,
+                  textCapitalization: TextCapitalization.words,
                   decoration: _inputDecoration(
-                    hintText: 'e.g. Mendips Raceway / Silverstone',
+                    hintText: 'e.g. Mendips F2',
                   ),
+                ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: _driverController,
+                        maxLength: 80,
+                        textCapitalization: TextCapitalization.words,
+                        style: TextStyle(color: kWhiteColor),
+                        cursorColor: kWhiteColor,
+                        decoration: _inputDecoration(hintText: 'Driver name').copyWith(
+                          labelText: 'Driver',
+                          labelStyle: TextStyle(color: kHintColor),
+                          floatingLabelStyle: TextStyle(color: kSecondaryColor),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: _carNumberController,
+                        maxLength: 10,
+                        style: TextStyle(color: kWhiteColor),
+                        cursorColor: kWhiteColor,
+                        decoration: _inputDecoration(hintText: 'Car no.').copyWith(
+                          labelText: 'Car number',
+                          labelStyle: TextStyle(color: kHintColor),
+                          floatingLabelStyle: TextStyle(color: kSecondaryColor),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),

@@ -37,8 +37,11 @@ class AppConfig {
         x is String ? DateTime.tryParse(x)?.toUtc() : null;
     return AppConfig(
       hardPaywall: v['hard_paywall_$platform'] == true,
-      paywallSince: date(v['paywall_since']),
-      legacyGraceUntil: date(v['legacy_grace_until']),
+      // A platform's own dates win, so Android can launch its paywall later.
+      paywallSince: date(v['paywall_since_$platform'] ?? v['paywall_since']),
+      legacyGraceUntil: date(
+        v['legacy_grace_until_$platform'] ?? v['legacy_grace_until'],
+      ),
       minBuild: (v['min_build_$platform'] as num?)?.toInt() ?? 0,
     );
   }
