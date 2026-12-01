@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 
 import '../config/revenuecat_config.dart';
+import 'analytics_service.dart';
 
 class SubscriptionPreviewPlan {
   const SubscriptionPreviewPlan({
@@ -325,10 +326,15 @@ class SubscriptionService {
         isLoading: true,
         clearErrorMessage: true,
       );
+      Analytics.log('purchase_start', {'package': package.identifier});
       final purchaseResult = await Purchases.purchase(
         PurchaseParams.package(package),
       );
       final customerInfo = purchaseResult.customerInfo;
+      Analytics.log('purchase_done', {
+        'package': package.identifier,
+        'all_access': _hasEntitlement(customerInfo),
+      });
       state.value = state.value.copyWith(
         isLoading: false,
         customerInfo: customerInfo,
@@ -340,6 +346,10 @@ class SubscriptionService {
       final cancelled =
           PurchasesErrorHelper.getErrorCode(e) ==
           PurchasesErrorCode.purchaseCancelledError;
+      Analytics.log(cancelled ? 'purchase_cancel' : 'purchase_fail', {
+        'package': package.identifier,
+        'code': PurchasesErrorHelper.getErrorCode(e).name,
+      });
       // Closing the App Store sheet is not an error; just stop loading.
       state.value = cancelled
           ? state.value.copyWith(isLoading: false, clearErrorMessage: true)
@@ -350,6 +360,8 @@ class SubscriptionService {
       return null;
     } on Exception catch (e) {
       debugPrint('RevenueCat purchase failed: $e');
+      Analytics.log('purchase_fail', {'package': package.identifier});
+      Analytics.recordError(e, StackTrace.current, reason: 'purchase');
       state.value = state.value.copyWith(
         isLoading: false,
         errorMessage: 'The purchase was not completed. Please try again.',
@@ -373,6 +385,9 @@ class SubscriptionService {
         clearErrorMessage: true,
       );
       final customerInfo = await Purchases.restorePurchases();
+      Analytics.log('purchase_restore', {
+        'all_access': _hasEntitlement(customerInfo),
+      });
       state.value = state.value.copyWith(
         isLoading: false,
         customerInfo: customerInfo,

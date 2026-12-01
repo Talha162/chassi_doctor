@@ -12,6 +12,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'firebase_options.dart';
 import 'config/routes/routes.dart';
 import 'config/theme/light_theme.dart';
+import 'services/analytics_service.dart';
 import 'services/auth/auth_service.dart';
 import 'services/notification_service.dart';
 import 'services/subscription_service.dart';
@@ -33,6 +34,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+  await Analytics.init();
 
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
@@ -76,6 +78,11 @@ Future<void> main() async {
       final isEmailSignUp =
           Get.currentRoute == AppLinks.signUp &&
           AuthService.emailSignUpInProgress;
+      if (event == AuthChangeEvent.signedIn) {
+        Analytics.log('login', {
+          'method': session!.user.appMetadata['provider'] ?? 'email',
+        });
+      }
       if (event == AuthChangeEvent.signedIn &&
           !isEmailSignUp &&
           !signUpFlowRoutes.contains(Get.currentRoute)) {
@@ -165,6 +172,7 @@ class MyApp extends StatelessWidget {
         themeMode: themeController.themeMode.value,
         initialRoute: AppLinks.splash_screen,
         getPages: AppRoutes.pages,
+        navigatorObservers: [Analytics.observer],
         // App-wide page motion (fade + short slide, edge swipe-back).
         customTransition: AppPageTransition(),
         transitionDuration: const Duration(milliseconds: 340),
@@ -193,6 +201,7 @@ Future<void> _bootstrapSignedInUser({
     await subscriptionService
         .logIn(user.id)
         .timeout(const Duration(seconds: 15));
+    await Analytics.linkRevenueCat();
   } catch (e) {
     debugPrint('Subscription bootstrap failed: $e');
   }

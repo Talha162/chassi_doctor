@@ -10,6 +10,7 @@ import 'package:motorsport/utils/app_error.dart';
 import 'package:motorsport/utils/app_snackbar.dart';
 import 'package:motorsport/utils/motion.dart';
 import 'package:motorsport/utils/validators.dart';
+import 'package:motorsport/services/analytics_service.dart';
 
 const _errorColor = Color(0xffFF6B6B);
 
@@ -211,6 +212,10 @@ class _SaveSetupFormState extends State<_SaveSetupForm> {
               eventDate: _date,
               notes: _notes.text,
             );
+      Analytics.log('setup_saved', {
+        'tool': widget.tool.key,
+        'new': existing == null,
+      });
       HapticFeedback.mediumImpact();
       if (mounted) Navigator.of(context).pop(saved);
     } catch (e) {
@@ -457,6 +462,7 @@ class _SetupListState extends State<_SetupList> {
         stateKey: widget.tool.stateKey,
         data: state,
       );
+      Analytics.log('setup_updated', {'tool': widget.tool.key});
       if (!mounted) return;
       setState(() {
         _setups = [updated, ..._setups!.where((x) => x.id != s.id)];

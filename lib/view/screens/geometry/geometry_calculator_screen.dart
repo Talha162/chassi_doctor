@@ -14,6 +14,7 @@ import 'package:motorsport/view/screens/geometry/setup_sheets.dart';
 import 'package:motorsport/view/widget/custom_app_bar_widget.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import 'package:motorsport/services/analytics_service.dart';
 
 /// The open calculator page, so integration tests can press its buttons.
 @visibleForTesting
@@ -53,6 +54,10 @@ class _GeometryCalculatorScreenState extends State<GeometryCalculatorScreen> {
   void initState() {
     super.initState();
     _current = widget.initialSetup;
+    Analytics.log('calculator_open', {
+      'tool': widget.tool.key,
+      'from_saved': widget.initialSetup != null,
+    });
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(const Color(0xffF2F5F9))

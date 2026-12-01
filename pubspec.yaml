@@ -2,7 +2,7 @@ name: motorsport
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 1.0.10+21
+version: 1.0.11+22
 
 environment:
   sdk: ^3.8.1
@@ -42,6 +42,8 @@ dependencies:
   purchases_flutter: ^10.9.1
   webview_flutter: ^4.10.0
   package_info_plus: ^9.0.1
+  firebase_analytics: ^12.6.1
+  firebase_crashlytics: ^5.4.1
 
 
 

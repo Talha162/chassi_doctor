@@ -15,6 +15,7 @@ import 'package:motorsport/view/widget/my_button_widget.dart';
 import 'package:motorsport/view/widget/my_text_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:motorsport/services/analytics_service.dart';
 
 class TrackConfiguration extends StatefulWidget {
   TrackConfiguration({
@@ -127,6 +128,18 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
         driverName: _driverController.text.trim(),
         carNumber: _carNumberController.text.trim(),
       );
+      Analytics.setCar(
+        trackType: trackType,
+        surface: surfaceType,
+        engine: enginePosition,
+        drive: driveType,
+      );
+      Analytics.log('car_saved', {
+        'track_type': trackType,
+        'surface': surfaceType,
+        'engine': enginePosition,
+        'drive': driveType,
+      });
 
       final userId = Supabase.instance.client.auth.currentUser?.id;
       if (userId != null) {

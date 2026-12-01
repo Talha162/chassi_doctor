@@ -13,6 +13,7 @@ import 'package:motorsport/utils/validators.dart';
 import 'package:motorsport/view/screens/geometry/geometry_calculator_screen.dart';
 import 'package:motorsport/view/screens/geometry/setup_sheets.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:motorsport/services/analytics_service.dart';
 
 /// The car's track type ("Oval" / "Circuit/Road Course"), for session names.
 Future<String?> _trackType() async {
@@ -38,6 +39,10 @@ Future<void> openSetupLog(BuildContext context, {bool newEvent = false}) async {
   }
   final current = event;
   var log = await account.setupLogFor(current).catchError((_) => null);
+  Analytics.log('setup_log_open', {
+    'new_event': newEvent,
+    'has_log': log != null,
+  });
   await Get.to(
     () => GeometryCalculatorScreen(
       tool: GeometryTool.setupRecord,
@@ -164,6 +169,9 @@ class _EventFormState extends State<_EventForm> {
         eventDate: _date,
         session: _otherSelected ? _other.text : _session,
       );
+      Analytics.log('event_started', {
+        'session': _otherSelected ? 'Other' : _session,
+      });
       HapticFeedback.mediumImpact();
       if (mounted) Navigator.of(context).pop(saved);
     } catch (e) {

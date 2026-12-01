@@ -8,6 +8,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../notification_service.dart';
+import '../analytics_service.dart';
 
 class AuthService {
   static const String _mobileGoogleRedirectUrl =
@@ -46,11 +47,13 @@ class AuthService {
   }) async {
     emailSignUpInProgress = true;
     try {
-      return await _supabase.auth.signUp(
+      final res = await _supabase.auth.signUp(
         email: normalizeEmail(email),
         password: password,
         data: {'full_name': fullName},
       );
+      Analytics.log('sign_up', {'method': 'email'});
+      return res;
     } finally {
       // Let the signedIn event (delivered asynchronously) see the flag first.
       Future<void>.delayed(const Duration(seconds: 2), () {

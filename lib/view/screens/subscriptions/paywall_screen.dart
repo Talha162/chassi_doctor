@@ -17,6 +17,7 @@ import 'package:motorsport/view/widget/my_button_widget.dart';
 import 'package:motorsport/view/widget/my_text_widget.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:motorsport/services/analytics_service.dart';
 
 class PaywallScreen extends StatefulWidget {
   const PaywallScreen({super.key, this.sourceLabel, this.gate = false});
@@ -33,6 +34,12 @@ class PaywallScreen extends StatefulWidget {
 
 class _PaywallScreenState extends State<PaywallScreen> {
   final SubscriptionService _subscriptionService = SubscriptionService.instance;
+
+  @override
+  void initState() {
+    super.initState();
+    Analytics.log('paywall_view', {'gate': widget.gate});
+  }
 
   Future<void> _purchasePackage(Package package) async {
     final customerInfo = await _subscriptionService.purchasePackage(package);

@@ -18,6 +18,7 @@ import 'package:motorsport/view/widget/app_dialog.dart';
 import 'package:motorsport/config/theme/theme_controller.dart';
 import 'package:motorsport/view/screens/geometry/setup_sheets.dart' show formatSetupDate;
 import 'package:motorsport/models/chassis_symptom.dart';
+import 'package:motorsport/services/analytics_service.dart';
 import 'package:motorsport/models/track_configuration.dart';
 import 'package:motorsport/services/supabase/supabase_client_service.dart';
 import 'package:motorsport/view/widget/custom_app_bar_widget.dart';
@@ -64,6 +65,15 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
       context,
       () => rec.toSetupLogAdvice(DateTime.now()),
     );
+    if (ok) {
+      Analytics.log('tip_tried', {
+        'symptom': rec.symptom,
+        'stage': rec.stage,
+        'area': rec.area,
+        'rank': rec.rank,
+        'priority': rec.priority,
+      });
+    }
     if (!mounted) return;
     setState(() {
       _keeping = null;
@@ -263,6 +273,15 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
               issueTitles: selectedIssues.map((i) => i.title).toList(),
               trackConfiguration: _trackConfiguration,
             );
+
+      Analytics.log('setup_help_advice', {
+        'symptom': widget.symptom.title,
+        'issues': selectedIssues.map((i) => i.title).join(', '),
+        'stages': stages.join(','),
+        'tips': candidates.length,
+        'track_type': config?.trackType,
+        'surface': config?.surfaceType,
+      });
 
       if (!mounted) return;
 

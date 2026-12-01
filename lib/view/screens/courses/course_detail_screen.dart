@@ -15,6 +15,7 @@ import '../../../services/supabase/supabase_client_service.dart';
 import '../../widget/course_review_dialog.dart';
 import 'module_video_screen.dart';
 import '../subscriptions/paywall_screen.dart';
+import 'package:motorsport/services/analytics_service.dart';
 
 class CourseDetailScreen extends StatefulWidget {
   final Course course;
@@ -44,6 +45,7 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   @override
   void initState() {
     super.initState();
+    Analytics.log('course_open', {'course': widget.course.title});
     _hasAccess =
         widget.initiallyEnrolled ||
         SubscriptionService.instance.hasActiveSubscription;

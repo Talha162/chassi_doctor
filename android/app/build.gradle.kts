@@ -15,6 +15,8 @@ plugins {
     
     // Add the Google services Gradle plugin
     id("com.google.gms.google-services")
+    // Uploads the mapping files so Crashlytics reports show readable stack traces.
+    id("com.google.firebase.crashlytics")
 }
 
 android {
