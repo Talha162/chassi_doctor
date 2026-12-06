@@ -1,9 +1,11 @@
+import 'package:motorsport/config/routes/routes.dart';
 import 'dart:io';
 
 import 'package:get/get.dart';
 import 'package:motorsport/services/auth/auth_service.dart';
 import 'package:motorsport/utils/app_error.dart';
-import 'package:motorsport/view/screens/auth/login.dart';
+import 'package:motorsport/services/access_policy.dart';
+import 'package:motorsport/view/screens/home/identify_issues.dart';
 import 'package:motorsport/view/widget/app_dialog.dart';
 import 'package:motorsport/utils/app_snackbar.dart';
 import 'package:flutter/material.dart';
@@ -35,10 +37,27 @@ class PaywallScreen extends StatefulWidget {
 class _PaywallScreenState extends State<PaywallScreen> {
   final SubscriptionService _subscriptionService = SubscriptionService.instance;
 
+  /// Free Setup Help goes left (gate only).
+  int _freeLeft = 0;
+
   @override
   void initState() {
     super.initState();
     Analytics.log('paywall_view', {'gate': widget.gate});
+    if (widget.gate) _loadFreeLeft();
+  }
+
+  Future<void> _loadFreeLeft() async {
+    final left = await FreeDiagnosis.instance.remaining();
+    if (mounted) setState(() => _freeLeft = left);
+  }
+
+  Future<void> _tryFree() async {
+    Analytics.log('free_diagnosis_start');
+    FreeDiagnosis.instance.active = true;
+    await Get.to(() => const IdentifyIssues());
+    FreeDiagnosis.instance.active = false;
+    await _loadFreeLeft();
   }
 
   Future<void> _purchasePackage(Package package) async {
@@ -67,7 +86,8 @@ class _PaywallScreenState extends State<PaywallScreen> {
       showSuccessSnackbar('Your subscription was restored.');
     } else {
       showInfoSnackbar(
-        'No active subscription was found for this Apple ID.',
+        'No active subscription was found for this '
+        '${Platform.isIOS ? 'Apple ID' : 'Google account'}.',
         title: 'Nothing to restore',
       );
     }
@@ -79,7 +99,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
   Future<void> _logOut() async {
     try {
       await AuthService().signOut();
-      Get.offAll(() => const Login());
+      Get.offAllNamed(AppLinks.welcome);
     } catch (e) {
       showErrorSnackbar(friendlyError(e), title: "Couldn't log out");
     }
@@ -96,7 +116,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
         try {
           await AuthService().deleteCurrentAccount();
           showSuccessSnackbar('Your account has been deleted.');
-          Get.offAll(() => const Login());
+          Get.offAllNamed(AppLinks.welcome);
         } catch (e) {
           showErrorSnackbar(
             friendlyError(e),
@@ -287,6 +307,10 @@ class _PaywallScreenState extends State<PaywallScreen> {
                     text:
                         'The app-side integration is ready, but no live subscription packages were returned yet. Finish the store product setup and RevenueCat offering next.',
                   ),
+                if (widget.gate && _freeLeft > 0) ...[
+                  _FreeTryCard(onTap: _tryFree),
+                  const SizedBox(height: 16),
+                ],
                 const SizedBox(height: 6),
                 ..._buildPlanCards(packages, state),
                 const SizedBox(height: 18),
@@ -512,6 +536,51 @@ class _NoticeCard extends StatelessWidget {
         size: 12,
         lineHeight: 1.5,
         color: textColor ?? const Color(0xff1B2A52),
+      ),
+    );
+  }
+}
+
+/// "Try Setup Help once, free" on the trial paywall.
+class _FreeTryCard extends StatelessWidget {
+  const _FreeTryCard({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: kQuaternaryColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: kSecondaryColor.withValues(alpha: 0.7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MyText(
+            text: 'Not sure yet? Try it first',
+            size: 17,
+            weight: FontWeight.w700,
+            color: kSecondaryColor,
+          ),
+          MyText(
+            paddingTop: 6,
+            text:
+                'Run one Setup Help diagnosis free: tell us what the car is doing and get the setup change to make first.',
+            size: 13,
+            lineHeight: 1.5,
+          ),
+          const SizedBox(height: 14),
+          MyButton(
+            buttonText: 'Try Setup Help free',
+            radius: 50,
+            bgColor: kPrimaryColor,
+            textColor: kSecondaryColor,
+            onTap: onTap,
+          ),
+        ],
       ),
     );
   }

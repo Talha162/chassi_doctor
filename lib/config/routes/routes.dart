@@ -8,10 +8,12 @@ import 'package:motorsport/view/screens/bottom_nav_bar/bottom_nav_bar.dart';
 import 'package:motorsport/view/screens/home/home.dart';
 import 'package:motorsport/view/screens/launch/onboarding.dart';
 import 'package:motorsport/view/screens/launch/splash_screen.dart';
+import 'package:motorsport/view/screens/launch/welcome_screen.dart';
 
 class AppRoutes {
   static final List<GetPage> pages = [
     GetPage(name: AppLinks.splash_screen, page: () => const SplashScreen()),
+    GetPage(name: AppLinks.welcome, page: () => const WelcomeScreen()),
     GetPage(name: AppLinks.login, page: () => const Login()),
     GetPage(name: AppLinks.createNewPassword, page: () => const CreateNewPass()),
     GetPage(name: AppLinks.signUp, page: () => const SignUp()),
@@ -29,6 +31,7 @@ class AppRoutes {
 
 class AppLinks {
   static const splash_screen = '/splash_screen';
+  static const welcome = '/welcome';
   static const login = '/login';
   static const createNewPassword = '/create_new_password';
   static const signUp = '/sign_up';

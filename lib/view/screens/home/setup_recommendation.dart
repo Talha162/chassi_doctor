@@ -1,3 +1,4 @@
+import '../../../services/access_policy.dart';
 import 'package:motorsport/utils/app_error.dart';
 import 'package:motorsport/utils/app_snackbar.dart';
 import 'package:motorsport/view/widget/report_dialog.dart';
@@ -91,6 +92,8 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
     super.initState();
     _loadIssues();
     _loadTrackConfiguration();
+    // A free go from the paywall is used up once the advice is shown.
+    FreeDiagnosis.instance.recordIfActive();
   }
 
   Future<void> _loadIssues() async {

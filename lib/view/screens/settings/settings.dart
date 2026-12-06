@@ -1,3 +1,4 @@
+import 'package:motorsport/config/routes/routes.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:motorsport/utils/app_error.dart';
 import 'package:motorsport/utils/motion.dart';
@@ -14,7 +15,6 @@ import 'package:motorsport/models/app_user.dart';
 import 'package:motorsport/services/auth/auth_service.dart';
 import 'package:motorsport/services/notification_service.dart';
 import 'package:motorsport/services/supabase/supabase_client_service.dart';
-import 'package:motorsport/view/screens/auth/login.dart';
 import 'package:motorsport/view/screens/settings/edit_profile.dart';
 import 'package:motorsport/view/screens/settings/privacy_policy.dart';
 import 'package:motorsport/view/widget/common_image_view_widget.dart';
@@ -124,7 +124,7 @@ class _SettingsState extends State<Settings> {
   Future<void> _logout() async {
     try {
       await _authService.signOut();
-      Get.offAll(() => const Login());
+      Get.offAllNamed(AppLinks.welcome);
     } catch (e) {
       showErrorSnackbar(friendlyError(e), title: "Couldn't log out");
     }
@@ -140,7 +140,7 @@ class _SettingsState extends State<Settings> {
       await _authService.deleteCurrentAccount();
       if (!mounted) return;
       showSuccessSnackbar('Your account has been deleted.');
-      Get.offAll(() => const Login());
+      Get.offAllNamed(AppLinks.welcome);
     } catch (e) {
       if (!mounted) return;
       showErrorSnackbar(

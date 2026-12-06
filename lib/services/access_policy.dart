@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'subscription_service.dart';
@@ -16,6 +17,7 @@ class AppConfig {
     this.paywallSince,
     this.legacyGraceUntil,
     this.minBuild = 0,
+    this.freeDiagnoses = 0,
   });
 
   /// The whole app needs All Access (a 3-day free trial first).
@@ -30,6 +32,10 @@ class AppConfig {
   /// Builds below this must update before they can be used.
   final int minBuild;
 
+  /// Setup Help diagnoses a new member may run from the paywall before
+  /// starting the trial (Alan, 6 Dec 2026). 0 turns it off.
+  final int freeDiagnoses;
+
   static AppConfig fromRows(List<dynamic> rows) {
     final v = {for (final r in rows) r['key'] as String: r['value']};
     final platform = Platform.isIOS ? 'ios' : 'android';
@@ -43,6 +49,10 @@ class AppConfig {
         v['legacy_grace_until_$platform'] ?? v['legacy_grace_until'],
       ),
       minBuild: (v['min_build_$platform'] as num?)?.toInt() ?? 0,
+      freeDiagnoses:
+          ((v['free_diagnoses_$platform'] ?? v['free_diagnoses']) as num?)
+              ?.toInt() ??
+          0,
     );
   }
 }
@@ -126,5 +136,37 @@ class AccessPolicy {
       return AccessDecision.loading;
     }
     return AccessDecision.paywall;
+  }
+}
+
+/// The free Setup Help go(es) offered on the paywall. Counted per account on
+/// this phone; a diagnosis counts once its setup advice is shown.
+class FreeDiagnosis {
+  FreeDiagnosis._();
+  static final FreeDiagnosis instance = FreeDiagnosis._();
+
+  /// True while a member is on their free go from the paywall.
+  bool active = false;
+
+  String? get _key {
+    final id = Supabase.instance.client.auth.currentUser?.id;
+    return id == null ? null : 'free_diagnoses_used_$id';
+  }
+
+  Future<int> remaining() async {
+    final allowed = AccessPolicy.instance.config.value?.freeDiagnoses ?? 0;
+    final key = _key;
+    if (allowed <= 0 || key == null) return 0;
+    final used = (await SharedPreferences.getInstance()).getInt(key) ?? 0;
+    return (allowed - used).clamp(0, allowed);
+  }
+
+  /// Called when Setup Help shows its advice.
+  Future<void> recordIfActive() async {
+    final key = _key;
+    if (!active || key == null) return;
+    active = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(key, (prefs.getInt(key) ?? 0) + 1);
   }
 }

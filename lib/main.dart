@@ -98,8 +98,9 @@ Future<void> main() async {
     } else {
       if (event == AuthChangeEvent.signedOut &&
           Get.currentRoute != AppLinks.login &&
+          Get.currentRoute != AppLinks.welcome &&
           Get.currentRoute != AppLinks.splash_screen) {
-        Get.offAllNamed(AppLinks.login);
+        Get.offAllNamed(AppLinks.welcome);
       }
       _bootstrappedUserId = null;
       unawaited(_bootstrapSignedOutUser(subscriptionService));
