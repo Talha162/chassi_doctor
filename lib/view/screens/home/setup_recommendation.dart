@@ -92,8 +92,6 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
     super.initState();
     _loadIssues();
     _loadTrackConfiguration();
-    // A free go from the paywall is used up once the advice is shown.
-    FreeDiagnosis.instance.recordIfActive();
   }
 
   Future<void> _loadIssues() async {
@@ -341,6 +339,10 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
         _lastIssues = selectedIssues;
         _savedSession = null;
       });
+      // A free go from the paywall is used up once advice is shown.
+      if (finalRecommendations.isNotEmpty) {
+        FreeDiagnosis.instance.recordIfActive();
+      }
     } catch (e) {
       if (mounted) {
         showErrorSnackbar(
