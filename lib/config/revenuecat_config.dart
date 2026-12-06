@@ -8,11 +8,11 @@ class RevenueCatConfig {
     'REVENUECAT_IOS_PUBLIC_SDK_KEY',
     defaultValue: 'appl_FIMEVQmNenhxBiPDrUsnCBQpddK',
   );
-  // Paste the RevenueCat Google Play key (starts with goog_) here.
-  // Until it is set, Android skips the paywall and stays free.
+  // RevenueCat app "Chassis Doctor (Play Store)". Android only shows the
+  // paywall once `hard_paywall_android` is on in app_config.
   static const String androidPublicSdkKey = String.fromEnvironment(
     'REVENUECAT_ANDROID_PUBLIC_SDK_KEY',
-    defaultValue: '',
+    defaultValue: 'goog_fjvwbRRyTiWHoztMTfObtsDiTrF',
   );
 
   static bool get hasAnyPlatformKey =>
