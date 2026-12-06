@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -137,6 +138,39 @@ class SubscriptionService {
   CustomerInfoUpdateListener? _customerInfoUpdateListener;
 
   bool get hasActiveSubscription => state.value.hasActiveSubscription;
+
+  /// Tells RevenueCat a paywall was shown, so its Paywall Encounter chart
+  /// counts our custom paywall (Alan, 7 Dec 2026). [placement] says where it
+  /// appeared, e.g. `trial_gate`, `welcome`, `learning_hub`. Call once per
+  /// display. Waits up to 15 s for RevenueCat to start; never throws.
+  Future<void> trackPaywallImpression(String placement) async {
+    try {
+      if (!RevenueCatConfig.hasAnyPlatformKey) return;
+      if (!state.value.isConfigured || state.value.offerings == null) {
+        final ready = Completer<void>();
+        void check() {
+          final s = state.value;
+          if (s.isConfigured && s.offerings != null && !ready.isCompleted) {
+            ready.complete();
+          }
+        }
+        state.addListener(check);
+        check();
+        await ready.future
+            .timeout(const Duration(seconds: 15))
+            .whenComplete(() => state.removeListener(check));
+      }
+      await Purchases.trackCustomPaywallImpression(
+        params: CustomPaywallImpressionParams(
+          paywallId: placement,
+          offering: state.value.offerings?.current,
+        ),
+      );
+      debugPrint('[SUBSCRIPTIONS] paywall impression: $placement');
+    } catch (e) {
+      debugPrint('[SUBSCRIPTIONS] paywall impression not sent ($placement): $e');
+    }
+  }
 
   Future<void> initialize({String? appUserId}) async {
     if (state.value.isConfigured) {

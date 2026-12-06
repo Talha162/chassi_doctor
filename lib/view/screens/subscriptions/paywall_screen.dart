@@ -22,9 +22,18 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:motorsport/services/analytics_service.dart';
 
 class PaywallScreen extends StatefulWidget {
-  const PaywallScreen({super.key, this.sourceLabel, this.gate = false});
+  const PaywallScreen({
+    super.key,
+    this.sourceLabel,
+    this.gate = false,
+    this.placement,
+  });
 
   final String? sourceLabel;
+
+  /// Where the paywall was opened, reported to RevenueCat and Analytics
+  /// (`trial_gate` for the whole-app trial screen).
+  final String? placement;
 
   /// Shown in place of the whole app (trial required): no back button, and
   /// the app appears by itself once the trial starts.
@@ -43,7 +52,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
   @override
   void initState() {
     super.initState();
-    Analytics.log('paywall_view', {'gate': widget.gate});
+    final placement = widget.placement ?? (widget.gate ? 'trial_gate' : 'other');
+    Analytics.log('paywall_view', {'gate': widget.gate, 'placement': placement});
+    _subscriptionService.trackPaywallImpression(placement);
     if (widget.gate) _loadFreeLeft();
   }
 

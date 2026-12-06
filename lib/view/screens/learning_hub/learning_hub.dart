@@ -237,6 +237,7 @@ class _LearningHubState extends State<LearningHub> {
                                       ? const Courses(showBackButton: true)
                                       : const PaywallScreen(
                                           sourceLabel: 'Learning Hub Hero',
+                                          placement: 'learning_hub_hero',
                                         ),
                                 ),
                               ).then((_) => _loadData());
@@ -269,6 +270,7 @@ class _LearningHubState extends State<LearningHub> {
                           MaterialPageRoute(
                             builder: (_) => const PaywallScreen(
                               sourceLabel: 'Learning Hub',
+                              placement: 'learning_hub',
                             ),
                           ),
                         ).then((_) => _loadData());

@@ -91,6 +91,7 @@ class _AccessGateState extends State<AccessGate> with WidgetsBindingObserver {
               AccessDecision.paywall => const PaywallScreen(
                 key: ValueKey('paywall'),
                 gate: true,
+                placement: 'trial_gate',
               ),
               AccessDecision.updateRequired => const _UpdateRequired(
                 key: ValueKey('update'),

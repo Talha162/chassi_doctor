@@ -11,10 +11,23 @@ import 'splash_screen.dart';
 /// First screen for someone who isn't signed in (Alan's mock-up, 6 Dec 2026):
 /// what the app does in three steps and a big free-trial button, with
 /// "I already have an account" for returning members.
-class WelcomeScreen extends StatelessWidget {
+class WelcomeScreen extends StatefulWidget {
   const WelcomeScreen({super.key});
 
+  @override
+  State<WelcomeScreen> createState() => _WelcomeScreenState();
+}
+
+class _WelcomeScreenState extends State<WelcomeScreen> {
   static const _ink = Color(0xff05174D);
+
+  @override
+  void initState() {
+    super.initState();
+    // The trial pitch counts as a paywall view in RevenueCat.
+    Analytics.log('paywall_view', {'gate': false, 'placement': 'welcome'});
+    SubscriptionService.instance.trackPaywallImpression('welcome');
+  }
 
   @override
   Widget build(BuildContext context) {

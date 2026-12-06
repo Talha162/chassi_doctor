@@ -111,6 +111,7 @@ class _CoursesState extends State<Courses> {
                               MaterialPageRoute(
                                 builder: (_) => const PaywallScreen(
                                   sourceLabel: 'Courses Overview',
+                                  placement: 'courses',
                                 ),
                               ),
                             );

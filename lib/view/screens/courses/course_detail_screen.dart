@@ -121,7 +121,10 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
     final unlocked = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => PaywallScreen(sourceLabel: widget.course.title),
+        builder: (_) => PaywallScreen(
+          sourceLabel: widget.course.title,
+          placement: 'course_detail',
+        ),
       ),
     );
     if (unlocked == true && mounted) {

@@ -124,7 +124,10 @@ class MyCoursesState extends State<MyCourses> {
                 context,
                 MaterialPageRoute(
                   builder: (_) =>
-                      const PaywallScreen(sourceLabel: 'My Learning'),
+                      const PaywallScreen(
+                        sourceLabel: 'My Learning',
+                        placement: 'my_learning',
+                      ),
                 ),
               ).then((_) => _loadData());
             },
