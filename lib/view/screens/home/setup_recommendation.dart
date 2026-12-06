@@ -548,23 +548,28 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
     }
   }
 
-  IconData? _stageIconForTitle(String title) {
+  /// The corner-stage pictures, bundled so they show for every symptom and
+  /// offline (Alan asked for them back, 7 Dec 2026).
+  String? _stageImageForTitle(String title) {
     switch (title.trim().toLowerCase()) {
       case 'corner entry':
-        return Icons.login_rounded;
+        return 'assets/images/stage_corner_entry.png';
       case 'mid corner':
-        return Icons.rotate_right_rounded;
+        return 'assets/images/stage_mid_corner.png';
       case 'corner exit':
-        return Icons.logout_rounded;
+        return 'assets/images/stage_corner_exit.png';
       default:
         return null;
     }
   }
 
   Widget _issueVisual(ChassisIssueOption issue) {
-    final stageIcon = _stageIconForTitle(issue.title);
-    if (stageIcon != null) {
-      return Icon(stageIcon, size: 54, color: kSecondaryColor);
+    final stageImage = _stageImageForTitle(issue.title);
+    if (stageImage != null) {
+      return ClipRRect(
+        borderRadius: BorderRadius.circular(8),
+        child: Image.asset(stageImage, height: 74, width: 74),
+      );
     }
 
     final fallback = Image.asset(_issueImageForTitle(issue.title), height: 60);
@@ -690,7 +695,7 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 SizedBox(
-                                  height: 60,
+                                  height: 76,
                                   child: Column(
                                     mainAxisAlignment: MainAxisAlignment.center,
                                     children: [_issueVisual(issue)],

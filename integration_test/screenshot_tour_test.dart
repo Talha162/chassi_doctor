@@ -16,6 +16,7 @@ import 'package:get/get.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:motorsport/config/theme/theme_controller.dart';
 import 'package:motorsport/main.dart' as app;
+import 'package:motorsport/services/access_policy.dart';
 import 'package:motorsport/models/geometry_tool.dart';
 import 'package:motorsport/models/history_entry.dart';
 import 'package:motorsport/services/supabase/supabase_client_service.dart';
@@ -69,7 +70,10 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('push_notifications_enabled', false);
 
+    // The app hands Flutter errors to Crashlytics; the test needs its own.
+    final testOnError = FlutterError.onError;
     await app.main();
+    FlutterError.onError = testOnError;
     await _wait(tester, 4000);
 
     if (_demo) {
@@ -934,7 +938,11 @@ Future<void> _marketingFlow(WidgetTester t) async {
   await prefs.setString('drive_type', 'RWD');
 
   Get.offAll(() => const BottomNavBar());
-  await _wait(t, 6000);
+  await _wait(t, 4000);
+  // Screenshots only: open the app past the trial paywall on this simulator
+  // (the live app_config is not changed).
+  AccessPolicy.instance.config.value = const AppConfig();
+  await _wait(t, 3000);
   await _shot(t, theme, 'home');
 
   // Setup Help → recommendations.
