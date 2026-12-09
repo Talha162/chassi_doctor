@@ -80,9 +80,11 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
 
   /// Older saves stored the track type as the name when none was typed;
   /// that isn't a name, so the field starts empty instead.
-  static bool _isTrackTypeLabel(String v) =>
-      const {'oval', 'circuit/road course', 'circuit'}
-          .contains(v.trim().toLowerCase());
+  static bool _isTrackTypeLabel(String v) => const {
+    'oval',
+    'circuit/road course',
+    'circuit',
+  }.contains(v.trim().toLowerCase());
 
   final Map<String, int> selectedIndexes = {
     'Track Type': 0,
@@ -204,8 +206,9 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
     final userId = Supabase.instance.client.auth.currentUser?.id;
     if (userId == null) return;
     try {
-      final latest =
-          await _supabaseService.getLatestTrackConfigurationForUser(userId);
+      final latest = await _supabaseService.getLatestTrackConfigurationForUser(
+        userId,
+      );
       if (!mounted || latest == null) return;
       setState(() {
         if (_driverController.text.isEmpty) {
@@ -394,197 +397,218 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: simpleAppBar(title: 'Track & Car Type'),
-      body: ListView(
-        shrinkWrap: true,
-        padding: AppSizes.DEFAULT,
-        physics: const BouncingScrollPhysics(),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: kQuaternaryColor,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            margin: const EdgeInsets.only(bottom: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Image.asset(Assets.imagesCircuit, height: 24),
-                    Expanded(
-                      child: MyText(
-                        text: 'Car name',
-                        size: 16,
-                        weight: FontWeight.w500,
-                        color: kSecondaryColor,
-                        paddingLeft: 10,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _trackCircuitNameController,
-                  style: TextStyle(color: kWhiteColor),
-                  cursorColor: kWhiteColor,
-                  maxLength: 80,
-                  textCapitalization: TextCapitalization.words,
-                  decoration: _inputDecoration(
-                    hintText: 'e.g. Mendips F2',
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: _driverController,
-                        maxLength: 80,
-                        textCapitalization: TextCapitalization.words,
-                        style: TextStyle(color: kWhiteColor),
-                        cursorColor: kWhiteColor,
-                        decoration: _inputDecoration(hintText: 'Driver name').copyWith(
-                          labelText: 'Driver',
-                          labelStyle: TextStyle(color: kHintColor),
-                          floatingLabelStyle: TextStyle(color: kSecondaryColor),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      flex: 2,
-                      child: TextField(
-                        controller: _carNumberController,
-                        maxLength: 10,
-                        style: TextStyle(color: kWhiteColor),
-                        cursorColor: kWhiteColor,
-                        decoration: _inputDecoration(hintText: 'Car no.').copyWith(
-                          labelText: 'Car number',
-                          labelStyle: TextStyle(color: kHintColor),
-                          floatingLabelStyle: TextStyle(color: kSecondaryColor),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: kQuaternaryColor,
-              borderRadius: BorderRadius.circular(10),
-            ),
-            margin: const EdgeInsets.only(bottom: 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.sticky_note_2_outlined,
-                      size: 24,
-                      color: kSecondaryColor,
-                    ),
-                    Expanded(
-                      child: MyText(
-                        text: 'Notes',
-                        size: 16,
-                        weight: FontWeight.w500,
-                        color: kSecondaryColor,
-                        paddingLeft: 10,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _notesController,
-                  maxLines: 4,
-                  minLines: 4,
-                  textInputAction: TextInputAction.newline,
-                  style: TextStyle(color: kWhiteColor),
-                  cursorColor: kWhiteColor,
-                  decoration: _inputDecoration(
-                    hintText:
-                        'Add notes about grip, balance, tyre feel, weather, or any setup observations...',
-                  ),
-                ),
-              ],
-            ),
-          ),
-
-          ...widget.trackSections.keys.toList().asMap().entries.map((entry) {
-            final sectionKey = entry.value;
-            final items = widget.trackSections[sectionKey]!;
-            return FadeInUp(
-              delay: staggerDelay(entry.key + 1, stepMs: 70),
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: kQuaternaryColor,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                margin: const EdgeInsets.only(bottom: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Image.asset(_sectionIcon(sectionKey), height: 24),
-                        Expanded(
-                          child: MyText(
-                            text: sectionKey,
-                            size: 16,
-                            weight: FontWeight.w500,
-                            color: kSecondaryColor,
-                            paddingLeft: 10,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    ...List.generate(
-                      items.length,
-                      (index) => _CustomRadioTile(
-                        title: items[index]['title']!,
-                        imagePath: items[index]['image']!,
-                        selected: selectedIndexes[sectionKey] == index,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() {
-                            selectedIndexes[sectionKey] = index;
-                          });
-                        },
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }),
-
-          const SizedBox(height: 8),
-          // Center(child: Image.asset(Assets.imagesChassisDoc, height: 36)),
-        ],
-      ),
-      bottomNavigationBar: BottomAppBar(
-        elevation: 0,
-        color: kPrimaryColor,
-        child: Padding(
+    // The Save bar rides above the keyboard (Alan, 10 Dec: it was hidden
+    // behind it), and dragging the list or tapping outside a box closes it.
+    final keyboard = MediaQuery.viewInsetsOf(context).bottom;
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onTap: () => FocusScope.of(context).unfocus(),
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        appBar: simpleAppBar(title: 'Track & Car Type'),
+        body: ListView(
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          shrinkWrap: true,
           padding: AppSizes.DEFAULT,
-          child: _isLoading
-              ? Center(child: CircularProgressIndicator(color: kSecondaryColor))
-              : MyButton(
-                  buttonText: 'Save Track & Car Type',
-                  onTap: _saveConfiguration,
+          physics: const BouncingScrollPhysics(),
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: kQuaternaryColor,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              margin: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Image.asset(Assets.imagesCircuit, height: 24),
+                      Expanded(
+                        child: MyText(
+                          text: 'Car name',
+                          size: 16,
+                          weight: FontWeight.w500,
+                          color: kSecondaryColor,
+                          paddingLeft: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _trackCircuitNameController,
+                    style: TextStyle(color: kWhiteColor),
+                    cursorColor: kWhiteColor,
+                    maxLength: 80,
+                    textCapitalization: TextCapitalization.words,
+                    decoration: _inputDecoration(hintText: 'e.g. Mendips F2'),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 3,
+                        child: TextField(
+                          controller: _driverController,
+                          maxLength: 80,
+                          textCapitalization: TextCapitalization.words,
+                          style: TextStyle(color: kWhiteColor),
+                          cursorColor: kWhiteColor,
+                          decoration: _inputDecoration(hintText: 'Driver name')
+                              .copyWith(
+                                labelText: 'Driver',
+                                labelStyle: TextStyle(color: kHintColor),
+                                floatingLabelStyle: TextStyle(
+                                  color: kSecondaryColor,
+                                ),
+                              ),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        flex: 2,
+                        child: TextField(
+                          controller: _carNumberController,
+                          maxLength: 10,
+                          style: TextStyle(color: kWhiteColor),
+                          cursorColor: kWhiteColor,
+                          decoration: _inputDecoration(hintText: 'Car no.')
+                              .copyWith(
+                                labelText: 'Car number',
+                                labelStyle: TextStyle(color: kHintColor),
+                                floatingLabelStyle: TextStyle(
+                                  color: kSecondaryColor,
+                                ),
+                              ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: kQuaternaryColor,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              margin: const EdgeInsets.only(bottom: 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.sticky_note_2_outlined,
+                        size: 24,
+                        color: kSecondaryColor,
+                      ),
+                      Expanded(
+                        child: MyText(
+                          text: 'Notes',
+                          size: 16,
+                          weight: FontWeight.w500,
+                          color: kSecondaryColor,
+                          paddingLeft: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: _notesController,
+                    maxLines: 4,
+                    minLines: 4,
+                    textInputAction: TextInputAction.newline,
+                    style: TextStyle(color: kWhiteColor),
+                    cursorColor: kWhiteColor,
+                    decoration: _inputDecoration(
+                      hintText:
+                          'Add notes about grip, balance, tyre feel, weather, or any setup observations...',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            ...widget.trackSections.keys.toList().asMap().entries.map((entry) {
+              final sectionKey = entry.value;
+              final items = widget.trackSections[sectionKey]!;
+              return FadeInUp(
+                delay: staggerDelay(entry.key + 1, stepMs: 70),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: kQuaternaryColor,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  margin: const EdgeInsets.only(bottom: 16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Image.asset(_sectionIcon(sectionKey), height: 24),
+                          Expanded(
+                            child: MyText(
+                              text: sectionKey,
+                              size: 16,
+                              weight: FontWeight.w500,
+                              color: kSecondaryColor,
+                              paddingLeft: 10,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 16),
+                      ...List.generate(
+                        items.length,
+                        (index) => _CustomRadioTile(
+                          title: items[index]['title']!,
+                          imagePath: items[index]['image']!,
+                          selected: selectedIndexes[sectionKey] == index,
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            setState(() {
+                              selectedIndexes[sectionKey] = index;
+                            });
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
+              );
+            }),
+
+            const SizedBox(height: 8),
+            // Center(child: Image.asset(Assets.imagesChassisDoc, height: 36)),
+          ],
+        ),
+        bottomNavigationBar: Padding(
+          padding: EdgeInsets.only(bottom: keyboard),
+          child: BottomAppBar(
+            elevation: 0,
+            color: kPrimaryColor,
+            child: Padding(
+              padding: AppSizes.DEFAULT,
+              child: _isLoading
+                  ? Center(
+                      child: CircularProgressIndicator(color: kSecondaryColor),
+                    )
+                  : MyButton(
+                      buttonText: 'Save Track & Car Type',
+                      onTap: () {
+                        FocusScope.of(context).unfocus();
+                        _saveConfiguration();
+                      },
+                    ),
+            ),
+          ),
         ),
       ),
     );

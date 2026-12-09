@@ -5,6 +5,7 @@ import 'package:motorsport/view/widget/report_dialog.dart';
 import 'package:motorsport/utils/motion.dart';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
+import 'package:motorsport/config/routes/routes.dart';
 import 'package:motorsport/constants/app_colors.dart';
 import 'package:motorsport/constants/app_images.dart';
 import 'package:motorsport/constants/app_sizes.dart';
@@ -601,7 +602,25 @@ class _SetupRecommendationState extends State<SetupRecommendation> {
         if (!didPop) _confirmLeave();
       },
       child: Scaffold(
-      appBar: simpleAppBar(title: 'Chassis Doctor'),
+      appBar: simpleAppBar(
+        title: 'Chassis Doctor',
+        // Straight back to the home screen from the advice (Alan, 10 Dec).
+        actions: [
+          TextButton.icon(
+            onPressed: () => Get.offAllNamed(AppLinks.bottomNavBar),
+            icon: Icon(Icons.home_rounded, color: kSecondaryColor, size: 22),
+            label: Text(
+              'Home',
+              style: TextStyle(
+                color: kSecondaryColor,
+                fontWeight: FontWeight.w700,
+                fontSize: 15,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+        ],
+      ),
       body: ListView(
         shrinkWrap: true,
         padding: AppSizes.DEFAULT,
