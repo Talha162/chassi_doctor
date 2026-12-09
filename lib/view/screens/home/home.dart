@@ -718,7 +718,7 @@ class _MyCarCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: MyText(text: 'My car', size: 17, weight: FontWeight.w700)),
+              Expanded(child: MyText(text: 'Track & car type', size: 17, weight: FontWeight.w700)),
               OutlinedButton(
                 onPressed: onEdit,
                 style: OutlinedButton.styleFrom(

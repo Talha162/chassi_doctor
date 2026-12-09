@@ -395,7 +395,7 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: simpleAppBar(title: 'Track / Car Configuration'),
+      appBar: simpleAppBar(title: 'Track & Car Type'),
       body: ListView(
         shrinkWrap: true,
         padding: AppSizes.DEFAULT,
@@ -582,7 +582,7 @@ class _TrackConfigurationState extends State<TrackConfiguration> {
           child: _isLoading
               ? Center(child: CircularProgressIndicator(color: kSecondaryColor))
               : MyButton(
-                  buttonText: 'Save Track & Car Setup',
+                  buttonText: 'Save Track & Car Type',
                   onTap: _saveConfiguration,
                 ),
         ),
