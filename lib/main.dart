@@ -1,3 +1,5 @@
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:motorsport/view/screens/launch/splash_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -51,12 +53,44 @@ Future<void> main() async {
   final subscriptionService = SubscriptionService.instance;
   final currentUser = Supabase.instance.client.auth.currentUser;
 
-  Supabase.instance.client.auth.onAuthStateChange.listen((data) async {
-    final event = data.event;
-    final session = data.session;
-    if (session?.user != null) {
-      if (event == AuthChangeEvent.passwordRecovery) {
-        Get.offAllNamed(AppLinks.createNewPassword);
+  Supabase.instance.client.auth.onAuthStateChange.listen(
+    (data) async {
+      final event = data.event;
+      final session = data.session;
+      if (session?.user != null) {
+        if (event == AuthChangeEvent.passwordRecovery) {
+          Get.offAllNamed(AppLinks.createNewPassword);
+          unawaited(
+            _scheduleSignedInBootstrap(
+              user: session!.user,
+              authService: authService,
+              subscriptionService: subscriptionService,
+            ),
+          );
+          return;
+        }
+        // A brand-new email sign-up gets a session immediately (email
+        // confirmation is off), and must continue into onboarding + track setup
+        // instead of being yanked to Home.
+        const signUpFlowRoutes = {
+          AppLinks.bottomNavBar,
+          AppLinks.emailVerification,
+          AppLinks.onboarding,
+          AppLinks.trackConfiguration,
+        };
+        final isEmailSignUp =
+            Get.currentRoute == AppLinks.signUp &&
+            AuthService.emailSignUpInProgress;
+        if (event == AuthChangeEvent.signedIn) {
+          Analytics.log('login', {
+            'method': session!.user.appMetadata['provider'] ?? 'email',
+          });
+        }
+        if (event == AuthChangeEvent.signedIn &&
+            !isEmailSignUp &&
+            !signUpFlowRoutes.contains(Get.currentRoute)) {
+          Get.offAllNamed(AppLinks.bottomNavBar);
+        }
         unawaited(
           _scheduleSignedInBootstrap(
             user: session!.user,
@@ -64,48 +98,26 @@ Future<void> main() async {
             subscriptionService: subscriptionService,
           ),
         );
-        return;
+      } else {
+        if (event == AuthChangeEvent.signedOut &&
+            Get.currentRoute != AppLinks.login &&
+            Get.currentRoute != AppLinks.welcome &&
+            Get.currentRoute != AppLinks.splash_screen) {
+          Get.offAllNamed(AppLinks.welcome);
+        }
+        _bootstrappedUserId = null;
+        unawaited(_bootstrapSignedOutUser(subscriptionService));
       }
-      // A brand-new email sign-up gets a session immediately (email
-      // confirmation is off), and must continue into onboarding + track setup
-      // instead of being yanked to Home.
-      const signUpFlowRoutes = {
-        AppLinks.bottomNavBar,
-        AppLinks.emailVerification,
-        AppLinks.onboarding,
-        AppLinks.trackConfiguration,
-      };
-      final isEmailSignUp =
-          Get.currentRoute == AppLinks.signUp &&
-          AuthService.emailSignUpInProgress;
-      if (event == AuthChangeEvent.signedIn) {
-        Analytics.log('login', {
-          'method': session!.user.appMetadata['provider'] ?? 'email',
-        });
-      }
-      if (event == AuthChangeEvent.signedIn &&
-          !isEmailSignUp &&
-          !signUpFlowRoutes.contains(Get.currentRoute)) {
-        Get.offAllNamed(AppLinks.bottomNavBar);
-      }
-      unawaited(
-        _scheduleSignedInBootstrap(
-          user: session!.user,
-          authService: authService,
-          subscriptionService: subscriptionService,
-        ),
-      );
-    } else {
-      if (event == AuthChangeEvent.signedOut &&
-          Get.currentRoute != AppLinks.login &&
-          Get.currentRoute != AppLinks.welcome &&
-          Get.currentRoute != AppLinks.splash_screen) {
-        Get.offAllNamed(AppLinks.welcome);
-      }
-      _bootstrappedUserId = null;
-      unawaited(_bootstrapSignedOutUser(subscriptionService));
-    }
-  });
+    },
+    onError: (Object error, StackTrace stack) {
+      // A failed token refresh (e.g. "refresh token already used" after the
+      // app was in the background) arrives here. Without this handler it was
+      // reported as a crash. Supabase signs out when the session can't be
+      // recovered, and the signedOut event above takes the member to welcome.
+      debugPrint('[AUTH] auth stream error: $error');
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: false);
+    },
+  );
 
   runApp(MyApp());
 
@@ -173,6 +185,12 @@ class MyApp extends StatelessWidget {
         themeMode: themeController.themeMode.value,
         initialRoute: AppLinks.splash_screen,
         getPages: AppRoutes.pages,
+        // An address with no screen (e.g. a link) restarts at the splash,
+        // which goes home or to welcome, instead of crashing GetX.
+        unknownRoute: GetPage(
+          name: '/not-found',
+          page: () => const SplashScreen(),
+        ),
         navigatorObservers: [Analytics.observer],
         // App-wide page motion (fade + short slide, edge swipe-back).
         customTransition: AppPageTransition(),
