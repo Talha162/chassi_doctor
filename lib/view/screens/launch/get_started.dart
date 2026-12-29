@@ -48,7 +48,8 @@ class _GetStartedState extends State<GetStarted> {
   void initState() {
     super.initState();
     _home.getStartedSeenThisLaunch = true;
-    if (AccessPolicy.instance.config.value == null) AccessPolicy.instance.load();
+    // Fresh settings each time, so a newly added tour video shows at once.
+    AccessPolicy.instance.load();
     _refresh();
   }
 

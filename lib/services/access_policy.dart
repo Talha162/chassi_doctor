@@ -58,6 +58,10 @@ class AppConfig {
           ((v['free_diagnoses_$platform'] ?? v['free_diagnoses']) as num?)
               ?.toInt() ??
           0,
+      tourVideoUrl: switch (v['tour_video_url']) {
+        final String url when url.trim().isNotEmpty => url.trim(),
+        _ => null,
+      },
     );
   }
 }
