@@ -2,7 +2,7 @@ name: motorsport
 description: "A new Flutter project."
 publish_to: 'none'
 
-version: 1.0.14+26
+version: 1.0.15+27
 
 environment:
   sdk: ^3.8.1
@@ -71,6 +71,7 @@ flutter:
     - assets/images/
     - assets/images/onboarding/blue/
     - assets/images/onboarding/black/
+    - assets/images/home/
     - assets/geometry/
   fonts:
     - family: Caveat

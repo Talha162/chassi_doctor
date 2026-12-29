@@ -18,6 +18,7 @@ class AppConfig {
     this.legacyGraceUntil,
     this.minBuild = 0,
     this.freeDiagnoses = 0,
+    this.tourVideoUrl,
   });
 
   /// The whole app needs All Access (a 3-day free trial first).
@@ -35,6 +36,10 @@ class AppConfig {
   /// Setup Help diagnoses a new member may run from the paywall before
   /// starting the trial (Alan, 6 Dec 2026). 0 turns it off.
   final int freeDiagnoses;
+
+  /// The one-minute "How Setup Help works" video on the get-started screen
+  /// (app_config `tour_video_url`). Null until Alan's video is uploaded.
+  final String? tourVideoUrl;
 
   static AppConfig fromRows(List<dynamic> rows) {
     final v = {for (final r in rows) r['key'] as String: r['value']};

@@ -6,7 +6,7 @@ import 'package:motorsport/view/screens/auth/sign_up/sign_up.dart';
 import 'package:motorsport/view/screens/auth/sign_up/track_configuration.dart';
 import 'package:motorsport/view/screens/bottom_nav_bar/bottom_nav_bar.dart';
 import 'package:motorsport/view/screens/home/home.dart';
-import 'package:motorsport/view/screens/launch/onboarding.dart';
+import 'package:motorsport/view/screens/launch/get_started.dart';
 import 'package:motorsport/view/screens/launch/splash_screen.dart';
 import 'package:motorsport/view/screens/launch/welcome_screen.dart';
 
@@ -20,7 +20,9 @@ class AppRoutes {
     GetPage(
         name: AppLinks.emailVerification,
         page: () => const EmailVerification()),
-    GetPage(name: AppLinks.onboarding, page: () => const Onboarding()),
+    // After sign-up: Alan's get-started screen (29 Dec 2026) replaces the
+    // onboarding slides.
+    GetPage(name: AppLinks.onboarding, page: () => const GetStarted(fromSignUp: true)),
     GetPage(
         name: AppLinks.trackConfiguration,
         page: () => TrackConfiguration()),

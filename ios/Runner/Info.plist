@@ -66,9 +66,9 @@
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSCameraUsageDescription</key>
-	<string>Chassis Doctor needs access to your camera so you can take a photo for your profile picture.</string>
+	<string>Chassis Doctor uses the camera so you can take a photo of your car or for your profile picture.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Chassis Doctor needs access to your photo library so you can choose a profile picture.</string>
+	<string>Chassis Doctor uses your photo library so you can choose a photo of your car or a profile picture.</string>
 	<key>GOOGLE_ANALYTICS_DEFAULT_ALLOW_AD_PERSONALIZATION_SIGNALS</key>
 	<false/>
 </dict>

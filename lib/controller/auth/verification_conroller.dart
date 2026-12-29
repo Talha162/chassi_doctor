@@ -4,7 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:get/get.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-import 'package:motorsport/view/screens/launch/onboarding.dart';
+import 'package:motorsport/view/screens/launch/get_started.dart';
 
 import '../../services/auth/auth_service.dart';
 
@@ -61,7 +61,7 @@ class VerificationController extends GetxController {
         pinStatus.value = 'verified';
         // Give a slight delay for user to see the "verified" state
         await Future.delayed(const Duration(milliseconds: 500));
-        Get.offAll(() => const Onboarding());
+        Get.offAll(() => const GetStarted(fromSignUp: true));
       } else {
         // This case can happen if the token is wrong but doesn't throw for some reason
         pinStatus.value = 'invalid';
