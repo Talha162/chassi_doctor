@@ -294,19 +294,71 @@ class _StepCard extends StatelessWidget {
 
 /// "How Setup Help works · 1 min". Plays full screen when the video is set
 /// (app_config `tour_video_url`); until then it says the video is coming.
-class TourVideoCard extends StatelessWidget {
+class TourVideoCard extends StatefulWidget {
   const TourVideoCard({super.key, required this.url});
 
   final String? url;
 
   @override
+  State<TourVideoCard> createState() => _TourVideoCardState();
+}
+
+class _TourVideoCardState extends State<TourVideoCard> {
+  VideoPlayerController? _preview;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPreview();
+  }
+
+  @override
+  void didUpdateWidget(covariant TourVideoCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) {
+      _preview?.dispose();
+      _preview = null;
+      _loadPreview();
+    }
+  }
+
+  // Shows a still frame from the video itself, so the card always matches
+  // whatever video is set in app_config.
+  Future<void> _loadPreview() async {
+    final url = widget.url;
+    if (url == null) return;
+    final c = VideoPlayerController.networkUrl(Uri.parse(url));
+    _preview = c;
+    try {
+      await c.initialize();
+      await c.setVolume(0);
+      final len = c.value.duration;
+      await c.seekTo(len > const Duration(seconds: 2)
+          ? const Duration(seconds: 1)
+          : Duration.zero);
+      if (mounted && _preview == c) setState(() {});
+    } catch (_) {
+      // No preview; the plain card still works.
+    }
+  }
+
+  @override
+  void dispose() {
+    _preview?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final gold = kSecondaryColor;
+    final url = widget.url;
     final ready = url != null;
+    final c = _preview;
+    final showFrame = c != null && c.value.isInitialized;
     return PressScale(
       child: GestureDetector(
         onTap: ready
-            ? () => Get.to(() => TourVideoPlayer(url: url!), fullscreenDialog: true)
+            ? () => Get.to(() => TourVideoPlayer(url: url), fullscreenDialog: true)
             : null,
         child: Container(
           height: 190,
@@ -319,16 +371,43 @@ class TourVideoCard extends StatelessWidget {
           child: Column(
             children: [
               Expanded(
-                child: Center(
-                  child: Container(
-                    width: 64,
-                    height: 64,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: ready ? gold : gold.withValues(alpha: 0.35),
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (showFrame)
+                      FittedBox(
+                        fit: BoxFit.cover,
+                        clipBehavior: Clip.hardEdge,
+                        child: SizedBox(
+                          width: c.value.size.width,
+                          height: c.value.size.height,
+                          child: VideoPlayer(c),
+                        ),
+                      ),
+                    Center(
+                      child: Container(
+                        width: showFrame ? 46 : 64,
+                        height: showFrame ? 46 : 64,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: ready ? gold : gold.withValues(alpha: 0.35),
+                          boxShadow: showFrame
+                              ? [
+                                  BoxShadow(
+                                    color: Colors.black.withValues(alpha: 0.4),
+                                    blurRadius: 10,
+                                  ),
+                                ]
+                              : null,
+                        ),
+                        child: Icon(
+                          Icons.play_arrow_rounded,
+                          size: showFrame ? 30 : 40,
+                          color: kPrimaryColor,
+                        ),
+                      ),
                     ),
-                    child: Icon(Icons.play_arrow_rounded, size: 40, color: kPrimaryColor),
-                  ),
+                  ],
                 ),
               ),
               Container(
