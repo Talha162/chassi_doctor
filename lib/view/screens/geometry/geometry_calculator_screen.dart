@@ -1,12 +1,12 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:motorsport/config/theme/theme_controller.dart';
 import 'package:motorsport/constants/app_colors.dart';
 import 'package:motorsport/models/geometry_tool.dart';
 import 'package:motorsport/models/saved_setup.dart';
 import 'package:motorsport/services/account_service.dart';
+import 'package:motorsport/services/app_page_service.dart';
 import 'package:motorsport/utils/app_error.dart';
 import 'package:motorsport/utils/app_snackbar.dart';
 import 'package:motorsport/utils/motion.dart';
@@ -93,8 +93,14 @@ class _GeometryCalculatorScreenState extends State<GeometryCalculatorScreen> {
   /// leaving the screen, and "fill in from" couldn't see the other calculators.
   static const _pageHost = 'app.chassis-doctor.com';
 
+  /// The page, fetched once per screen (it is loaded again after sign-in).
+  String? _html;
+
   Future<void> _loadPage() async {
-    final html = await rootBundle.loadString(widget.tool.asset);
+    final html = _html ??= await AppPageService.instance.load(
+      key: widget.tool.key,
+      asset: widget.tool.asset,
+    );
     await _web.loadHtmlString(
       html,
       baseUrl: 'https://$_pageHost/geometry/${widget.tool.key}',
