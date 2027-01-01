@@ -19,6 +19,7 @@ class AppConfig {
     this.minBuild = 0,
     this.freeDiagnoses = 0,
     this.tourVideoUrl,
+    this.trialTerms,
   });
 
   /// The whole app needs All Access (a 3-day free trial first).
@@ -41,6 +42,11 @@ class AppConfig {
   /// (app_config `tour_video_url`). Null until Alan's video is uploaded.
   final String? tourVideoUrl;
 
+  /// Replaces the small print under the plans on the trial screen
+  /// (app_config `trial_terms`), so Alan can change the wording without an
+  /// app update. Null keeps the wording built into the app.
+  final String? trialTerms;
+
   static AppConfig fromRows(List<dynamic> rows) {
     final v = {for (final r in rows) r['key'] as String: r['value']};
     final platform = Platform.isIOS ? 'ios' : 'android';
@@ -60,6 +66,10 @@ class AppConfig {
           0,
       tourVideoUrl: switch (v['tour_video_url']) {
         final String url when url.trim().isNotEmpty => url.trim(),
+        _ => null,
+      },
+      trialTerms: switch (v['trial_terms']) {
+        final String t when t.trim().isNotEmpty => t.trim(),
         _ => null,
       },
     );

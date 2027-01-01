@@ -336,7 +336,11 @@ class _PaywallScreenState extends State<PaywallScreen> {
                 const SizedBox(height: 12),
                 MyText(
                   text: hasTrial
-                      ? 'Free trial converts automatically unless cancelled at least 24 hours before renewal. Manage subscriptions in App Store or Google Play settings.'
+                      ? (AccessPolicy.instance.config.value?.trialTerms ??
+                          'Renews automatically until you cancel. '
+                              "We'll email you a reminder about 2 days before your first payment. "
+                              'To avoid being charged, cancel at least 24 hours before your trial ends, '
+                              'in your ${Platform.isIOS ? 'Apple' : 'Google Play'} subscription settings.')
                       : 'Subscriptions renew automatically unless cancelled at least 24 hours before renewal. Manage subscriptions in App Store or Google Play settings.',
                   size: 11,
                   lineHeight: 1.5,
