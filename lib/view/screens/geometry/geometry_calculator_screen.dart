@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -43,10 +44,17 @@ class GeometryCalculatorScreen extends StatefulWidget {
       _GeometryCalculatorScreenState();
 }
 
-class _GeometryCalculatorScreenState extends State<GeometryCalculatorScreen> {
+class _GeometryCalculatorScreenState extends State<GeometryCalculatorScreen>
+    with WidgetsBindingObserver {
   late final WebViewController _web;
 
   bool _ready = false;
+
+  /// The current event in the top bar. The Setup Log page can change it (it
+  /// saves the member's current event itself), so it is read again while the
+  /// log is open, when the app comes back, and on leaving.
+  CurrentEvent? _event;
+  Timer? _eventTimer;
   bool _sessionChecked = false;
   SavedSetup? _current;
 
@@ -54,6 +62,15 @@ class _GeometryCalculatorScreenState extends State<GeometryCalculatorScreen> {
   void initState() {
     super.initState();
     _current = widget.initialSetup;
+    _event = widget.event;
+    if (widget.event != null) {
+      WidgetsBinding.instance.addObserver(this);
+      AccountService.instance.currentEvent.addListener(_onEventChanged);
+      _eventTimer = Timer.periodic(
+        const Duration(seconds: 8),
+        (_) => AccountService.instance.loadCurrentEvent(),
+      );
+    }
     Analytics.log('calculator_open', {
       'tool': widget.tool.key,
       'from_saved': widget.initialSetup != null,
@@ -85,6 +102,30 @@ class _GeometryCalculatorScreenState extends State<GeometryCalculatorScreen> {
       ;
     _loadPage();
     geometryDebugController = _web;
+  }
+
+  void _onEventChanged() {
+    final e = AccountService.instance.currentEvent.value;
+    if (mounted && e != null) setState(() => _event = e);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      AccountService.instance.loadCurrentEvent();
+    }
+  }
+
+  @override
+  void dispose() {
+    if (widget.event != null) {
+      _eventTimer?.cancel();
+      WidgetsBinding.instance.removeObserver(this);
+      AccountService.instance.currentEvent.removeListener(_onEventChanged);
+      // So the home screen shows the event the log ended on.
+      AccountService.instance.loadCurrentEvent();
+    }
+    super.dispose();
   }
 
   /// The pages are served from this address inside the app (nothing is fetched from it), so
@@ -266,7 +307,7 @@ class _GeometryCalculatorScreenState extends State<GeometryCalculatorScreen> {
       appBar: simpleAppBar(title: widget.tool.shortTitle),
       body: Column(
         children: [
-          if (_current == null && widget.event != null)
+          if (_current == null && _event != null)
             Container(
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 10),
@@ -278,9 +319,9 @@ class _GeometryCalculatorScreenState extends State<GeometryCalculatorScreen> {
                   Expanded(
                     child: Text(
                       [
-                        widget.event!.title,
-                        widget.event!.dayLabel,
-                        ?widget.event!.session,
+                        _event!.title,
+                        _event!.dayLabel,
+                        ?_event!.session,
                       ].join(' · '),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
